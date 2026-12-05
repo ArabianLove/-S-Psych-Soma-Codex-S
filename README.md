@@ -20,6 +20,9 @@ Evaluation of two donated essays (accept / reject): [`docs/ESSAY_EVAL.md`](docs/
 
 Coding agent for this checkout: [`CurCode/`](CurCode/) (Agent SDK).
 
+Server setup / maintenance agent (LLM locali, Hetzner o hardware, Drive):
+[`server-config/`](server-config/) (Agent SDK).
+
 ---
 
 ## Why this exists

@@ -18,5 +18,12 @@ CurCode/.agent-serve/
 CurCode/.env
 CurCode/.env.local
 CurCode/memory/
+
+# ServerConfig (Agent SDK)
+server-config/node_modules/
+server-config/.agent-serve/
+server-config/.env
+server-config/.env.local
+server-config/memory/
 # Session journal when CurCode uses the repo root as workspace
 /memory/
