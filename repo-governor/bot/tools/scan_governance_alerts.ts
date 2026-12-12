@@ -4,6 +4,11 @@ import * as z from "zod/v4";
 import { GITHUB_ACCOUNT_OWNER } from "../lib/github-account.js";
 import { listPipelines, missingReviewers } from "../lib/review-pipeline.js";
 import { listApprovals } from "../lib/approval-registry.js";
+import {
+  listAccessAudit,
+  listTokenLedger,
+  checkHostHardening,
+} from "../lib/security-controls.js";
 
 const STALE_PR_DAYS = 3;
 
@@ -146,6 +151,49 @@ export default defineTool({
           message: `Could not scan GitHub PRs: ${err instanceof Error ? err.message : String(err)}`,
         });
       }
+    }
+
+    // Rules 11–15 security surfaces
+    try {
+      const ledger = await listTokenLedger(ctx.host.kv);
+      for (const t of ledger) {
+        if (t.status === "expired" || t.status === "due") {
+          alerts.push({
+            kind: "anomaly",
+            severity: t.status === "expired" ? "critical" : "warn",
+            platform: t.platform,
+            message: `Token ${t.label} on ${t.platform} is ${t.status} (expires ${t.expiresAt}). Run rotate_access_tokens.`,
+          });
+        }
+      }
+    } catch {
+      // ignore ledger read errors
+    }
+    try {
+      const attempts = await listAccessAudit(ctx.host.kv, 20);
+      for (const a of attempts.filter((x) => x.suspicious).slice(0, 5)) {
+        alerts.push({
+          kind: "anomaly",
+          severity: "critical",
+          platform: a.platform === "governor" ? "github" : a.platform === "all" ? "github" : a.platform,
+          message: `Suspicious access: ${a.principal} success=${a.success} (${a.reason}) at ${a.at}`,
+        });
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      const host = checkHostHardening();
+      if (!host.ok) {
+        alerts.push({
+          kind: "anomaly",
+          severity: "warn",
+          platform: "git",
+          message: `Host hardening: unexpected ports ${host.unexpectedPorts.join(",") || "n/a"}. ${host.notes[0] ?? ""}`,
+        });
+      }
+    } catch {
+      // ignore
     }
 
     const critical = alerts.filter((a) => a.severity === "critical").length;

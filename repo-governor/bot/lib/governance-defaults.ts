@@ -1,7 +1,7 @@
 /**
- * Ten permanent default governance rules — active on EVERY governed surface:
- * GitHub, Bitbucket Cloud, and local Git. The user may override or suspend
- * them turn-by-turn via explicit chat; until then these defaults always apply.
+ * Fifteen permanent default governance rules — active on EVERY governed
+ * surface: GitHub, Bitbucket Cloud, and local Git. The user may override or
+ * suspend them turn-by-turn via explicit chat; until then these always apply.
  */
 
 export const GOVERNANCE_PLATFORMS = ["github", "bitbucket", "git"] as const;
@@ -42,7 +42,7 @@ export const GOVERNANCE_DEFAULT_RULES = {
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     platforms: GOVERNANCE_PLATFORMS,
     note:
-      "All ten rules apply on GitHub, Bitbucket, and local Git unless the user scopes or suspends them.",
+      "All fifteen rules apply on GitHub, Bitbucket, and local Git unless the user scopes or suspends them.",
   },
   branchProtection: {
     id: "rule-4-branch-protection",
@@ -120,20 +120,69 @@ export const GOVERNANCE_DEFAULT_RULES = {
     note:
       "Force-push is forbidden on protected branches. Release tags must not be deleted or rewritten without explicit human Approve + override.",
   },
+  /** Rule 11 — Automatic access-token rotation (90-day default TTL). */
+  tokenRotation: {
+    id: "rule-11-token-rotation",
+    number: 11,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    ttlDaysDefault: 90,
+    tool: "rotate_access_tokens",
+    note:
+      "Access tokens default to 90-day expiry. The governor renews/extends the ledger and refreshes when possible (e.g. gh auth refresh) without waiting for the human; never pastes secrets in chat.",
+  },
+  /** Rule 12 — Lockout after repeated failed access (anti brute-force). */
+  accessLockout: {
+    id: "rule-12-access-lockout",
+    number: 12,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    maxFailures: 5,
+    windowMinutes: 15,
+    lockoutMinutes: 30,
+    tool: "record_access_attempt",
+    note:
+      "Repeated failed access attempts lock the principal temporarily to stop password/token brute force.",
+  },
+  /** Rule 13 — Mandatory 2FA for human and repo accessors. */
+  mandatory2fa: {
+    id: "rule-13-mandatory-2fa",
+    number: 13,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    tool: "check_2fa_compliance",
+    note:
+      "Two-factor authentication is mandatory for the human owner and anyone with repo access. Flag gaps via check_2fa_compliance.",
+  },
+  /** Rule 14 — Audit every access attempt; alert on suspicious ones. */
+  accessAudit: {
+    id: "rule-14-access-audit",
+    number: 14,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    writeTool: "record_access_attempt",
+    readTool: "list_access_audit",
+    note:
+      "Log every successful and failed access attempt. Immediately alert the human on suspicious patterns.",
+  },
+  /** Rule 15 — Harden the governor host (updates + minimal ports). */
+  hostHardening: {
+    id: "rule-15-host-hardening",
+    number: 15,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    tool: "check_host_hardening",
+    note:
+      "Governor host should run automatic OS security updates and keep only necessary ports open. check_host_hardening reports gaps.",
+  },
 } as const;
 
 /** Injected into channel wakes and standing agent context. */
 export const GOVERNANCE_DEFAULTS_PROMPT = [
-  "DIECI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano):",
-  "1) Revisioni AI 0–5; silenzioso → exact 3: Grok, Claude Opus, Codex.",
-  "2) Nessun merge senza Approve umano — qualsiasi origine (agenti e collaboratori/esterni).",
-  "3) Copertura multipiattaforma.",
-  "4) Branch protection su main e master.",
-  "5) Niente secret in chiaro.",
-  "6) Log governance salvato e leggibile.",
-  "7) Auto-sync: i branch non restano indietro rispetto a main/master (check_branch_sync; sync solo con Approve).",
-  "8) Notifiche proattive: PR ferme, cambi permesso, anomalie — avvisa l'umano senza che chieda (scan_governance_alerts).",
-  "9) Snapshot di salute periodico per ogni repo, leggibile in chat (get_repo_health_snapshot).",
-  "10) Blocco force-push sui branch protetti; tag di release non si cancellano né si riscrivono (set_tag_protection).",
-  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi dieci default.",
+  "QUINDICI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano):",
+  "1–10) revisioni, merge-Approve, multipiattaforma, branch protection, no secret, log, auto-sync, alert proattivi, health snapshot, no force-push/tag release.",
+  "11) Rotazione automatica token di accesso (TTL default 90 giorni) — rotate_access_tokens senza attendere l'umano.",
+  "12) Lockout dopo tentativi falliti ripetuti (anti brute-force) — record_access_attempt.",
+  "13) 2FA obbligatoria per l'umano e chi ha accesso ai repo — check_2fa_compliance.",
+  "14) Audit di ogni tentativo di accesso (ok/fail) + allarme immediato se sospetto — list_access_audit.",
+  "15) Hardening macchina del governatore: aggiornamenti automatici e porte minime — check_host_hardening.",
+  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi quindici default.",
 ].join(" ");

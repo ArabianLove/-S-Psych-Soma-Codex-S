@@ -6,15 +6,16 @@ import {
   listDiscoverableConfigFiles,
 } from "../lib/credential-autoload.js";
 import { probeAllReviewInstances } from "../lib/probe-reviewers.js";
+import { rotateDueTokens } from "../lib/security-controls.js";
 
 export default defineTool({
   description: prompt`
     Automatically discover credentials (env, .env/.env.local, vault JSON,
     gh auth, CURSOR_API_KEY_FILE) for review connections, load them into
     the process without printing secrets, write a non-secret runtime
-    config, and probe reachability for Grok, Claude, Codex, Rabbit Code,
-    and Codacy. Call at session start or when the user asks to wire
-    reviewers. Never ask the user to paste API keys in chat.
+    config, probe reachability for reviewers, and run Rule 11 token
+    rotation/ledger renew (90-day default). Never ask the user to paste
+    API keys in chat.
   `,
   effect: "idempotent",
   inputSchema: z.object({
@@ -23,12 +24,13 @@ export default defineTool({
       .optional()
       .describe("If true, create gitignored .env.local template when missing."),
   }),
-  async execute(input) {
+  async execute(input, ctx) {
     const template = input.ensureTemplate
       ? ensureEnvLocalTemplate()
       : { path: null as string | null, created: false };
 
     const report = await probeAllReviewInstances();
+    const tokenPass = await rotateDueTokens(ctx.host.kv);
 
     return {
       ok: true as const,
@@ -40,6 +42,11 @@ export default defineTool({
         envLocalTemplate: template,
         discoverableConfigFiles: listDiscoverableConfigFiles(),
         noSecretsInResponse: true,
+        tokenRotation: {
+          rotatedCount: tokenPass.rotated.length,
+          dueCount: tokenPass.due.length,
+          notes: tokenPass.notes,
+        },
       },
       cursorAuthReady: report.autoload.cursorAuthReady,
       github: {
