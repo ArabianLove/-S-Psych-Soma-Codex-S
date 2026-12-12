@@ -8,3 +8,6 @@
 
 Esempi di frasi: «Elenca i miei repo», «Cos’è Git rispetto a GitHub?»,
 «Come sta Copy-and-the-code?», «Fa’ un riepilogo di tutto l’account».
+
+**Scritture su GitHub:** l’agente propone → tu Approvi nel playground
+(o via API approvals) → solo allora esegue. Senza Approve non cambia niente.

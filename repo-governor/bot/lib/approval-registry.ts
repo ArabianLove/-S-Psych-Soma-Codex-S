@@ -1,0 +1,157 @@
+type KvStore = {
+  get(key: string): Promise<unknown>;
+  put(key: string, value: unknown): Promise<void>;
+};
+
+export const MUTATION_KINDS = [
+  "open_pull_request",
+  "close_pull_request",
+  "merge_pull_request",
+  "create_issue",
+  "close_issue",
+  "update_issue",
+  "delete_branch",
+  "change_collaborator_permission",
+] as const;
+
+export type MutationKind = (typeof MUTATION_KINDS)[number];
+
+export type MutationPayload = {
+  owner: string;
+  repo: string;
+  /** PR or issue number when relevant. */
+  number?: number;
+  title?: string;
+  body?: string;
+  head?: string;
+  base?: string;
+  branch?: string;
+  /** Collaborator login for permission changes. */
+  username?: string;
+  /** GitHub collaborator permission: pull | triage | push | maintain | admin */
+  permission?: "pull" | "triage" | "push" | "maintain" | "admin";
+  /** When true, remove collaborator instead of adding/updating. */
+  remove?: boolean;
+};
+
+export type ApprovalStatus = "pending" | "approved" | "denied" | "cancelled" | "executed";
+
+export type PendingApprovalRecord = {
+  id: string;
+  status: ApprovalStatus;
+  kind: MutationKind;
+  fullName: string;
+  payload: MutationPayload;
+  reason: string;
+  createdAt: string;
+  updatedAt: string;
+  sessionId: string;
+  approvedBy?: string | null;
+  result?: Record<string, unknown>;
+  note?: string | null;
+};
+
+const INDEX_KEY = "approval-index:account";
+
+function recordKey(id: string): string {
+  return `approval:${id}`;
+}
+
+function newId(): string {
+  return `apr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function readIndex(kv: KvStore): Promise<string[]> {
+  const raw = (await kv.get(INDEX_KEY)) as { ids?: string[] } | undefined;
+  return raw?.ids ?? [];
+}
+
+async function writeIndex(kv: KvStore, ids: string[]): Promise<void> {
+  await kv.put(INDEX_KEY, { ids: ids.slice(-200), updatedAt: new Date().toISOString() });
+}
+
+export async function createPendingApproval(
+  kv: KvStore,
+  input: {
+    kind: MutationKind;
+    payload: MutationPayload;
+    reason: string;
+    sessionId: string;
+  },
+): Promise<PendingApprovalRecord> {
+  const now = new Date().toISOString();
+  const id = newId();
+  const fullName = `${input.payload.owner}/${input.payload.repo}`;
+  const record: PendingApprovalRecord = {
+    id,
+    status: "pending",
+    kind: input.kind,
+    fullName,
+    payload: input.payload,
+    reason: input.reason,
+    createdAt: now,
+    updatedAt: now,
+    sessionId: input.sessionId,
+    approvedBy: null,
+    note: null,
+  };
+  await kv.put(recordKey(id), record);
+  const ids = await readIndex(kv);
+  ids.push(id);
+  await writeIndex(kv, ids);
+  return record;
+}
+
+export async function getApproval(
+  kv: KvStore,
+  id: string,
+): Promise<PendingApprovalRecord | null> {
+  const record = (await kv.get(recordKey(id))) as PendingApprovalRecord | undefined;
+  return record ?? null;
+}
+
+export async function listApprovals(
+  kv: KvStore,
+  options?: { status?: ApprovalStatus; limit?: number },
+): Promise<PendingApprovalRecord[]> {
+  const ids = await readIndex(kv);
+  const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+  const out: PendingApprovalRecord[] = [];
+  for (const id of [...ids].reverse()) {
+    const record = await getApproval(kv, id);
+    if (!record) {
+      continue;
+    }
+    if (options?.status && record.status !== options.status) {
+      continue;
+    }
+    out.push(record);
+    if (out.length >= limit) {
+      break;
+    }
+  }
+  return out;
+}
+
+export async function updateApproval(
+  kv: KvStore,
+  id: string,
+  patch: Partial<
+    Pick<
+      PendingApprovalRecord,
+      "status" | "approvedBy" | "result" | "note" | "updatedAt"
+    >
+  >,
+): Promise<PendingApprovalRecord | null> {
+  const current = await getApproval(kv, id);
+  if (!current) {
+    return null;
+  }
+  const next: PendingApprovalRecord = {
+    ...current,
+    ...patch,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
+  await kv.put(recordKey(id), next);
+  return next;
+}

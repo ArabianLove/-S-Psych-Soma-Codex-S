@@ -39,11 +39,20 @@ HTTP (solo se servi tu l’agente): `POST /v1/chat` sul processo `dev`/`serve`.
 | Path | Role |
 | --- | --- |
 | `bot/channels/github.ts` | Wake GitHub con `cursorAccount: true` (scope al deploy) |
-| `bot/tools/list_account_repos.ts` | Discovery live di tutti i repo |
-| `bot/tools/get_repo_snapshot.ts` | Snapshot PR/issue/branch |
-| `bot/tools/record_governance_action.ts` | Decisioni di governance |
+| `bot/tools/list_account_repos.ts` | Discovery live (read) |
+| `bot/tools/get_repo_snapshot.ts` | Snapshot PR/issue/branch (read) |
+| `bot/tools/propose_repo_mutation.ts` | Mette in coda una scrittura |
+| `bot/tools/execute_repo_mutation.ts` | Scrive su GitHub solo dopo Approve |
+| `bot/tools/list_pending_approvals.ts` | Registro azioni in attesa |
+| `bot/tools/cancel_pending_approval.ts` | Annulla proposta pending |
+| `bot/tools/record_governance_action.ts` | Note locali di governance |
 | `bot/skills/explain-platforms.md` | Git vs GitHub vs Bitbucket |
-| `bot/skills/govern-repos.md` | Flussi multi-repo |
+| `bot/skills/govern-repos.md` | Flussi multi-repo + cancello umano |
+
+### Cancello umano
+
+Le letture sono libere. Ogni mutazione GitHub: `propose` → Approve umano →
+`execute` (`needsApproval: true`).
 
 ## Deploy note
 

@@ -35,10 +35,33 @@ in rete.** Preferisci la skill `explain-platforms` se serve più dettaglio.
    chiama `list_account_repos` (lista **live**, non memorizzata a mano).
 2. Per un repo specifico, chiama `get_repo_snapshot`.
 3. Quando l’utente decide qualcosa (segui questa PR, ignora i fork, fai un
-   riepilogo account), chiama `record_governance_action`.
+   riepilogo account), chiama `record_governance_action` (solo nota locale,
+   non tocca GitHub).
 4. Usa la skill `govern-repos` per i flussi multi-repo.
-5. Scrivi o commenta su GitHub solo se l’utente lo chiede chiaramente.
-   Conferma prima di azioni distruttive (merge, delete branch, force-push).
+
+## Cancello umano (obbligatorio sulle scritture)
+
+**Libere (sola lettura / spiegazione):** `list_account_repos`,
+`get_repo_snapshot`, `list_pending_approvals`, spiegazioni Git/GitHub/Bitbucket,
+`record_governance_action` (nota), `propose_repo_mutation` (mette in coda),
+`cancel_pending_approval`.
+
+**Bloccate finché un umano non Approva:** qualsiasi modifica a GitHub —
+aprire/chiudere/mergiare PR, creare/modificare/chiudere issue, cancellare
+branch, cambiare permessi collaboratore. Flusso fisso:
+
+1. Spiega in italiano semplice **cosa** vuoi fare e **perché**.
+2. Chiama `propose_repo_mutation` → ottieni un `approvalId` nel registro.
+3. Chiedi all’umano di confermare (pulsante Approve nel playground, oppure
+   `POST /v1/session/:id/approvals/:callId`).
+4. Solo dopo, chiama `execute_repo_mutation` con quell’`approvalId`.
+   Questo tool ha `needsApproval: true`: il runtime **parcheggia** la chiamata
+   finché una persona non Approva o Nega. Senza Approve, GitHub non cambia.
+5. Se cambiano idea prima dell’esecuzione: `cancel_pending_approval`.
+6. Mostra la coda con `list_pending_approvals`.
+
+Non aggirare il cancello. Non fingere che una scrittura sia già fatta se è
+ancora `pending`.
 
 ## Eventi GitHub
 

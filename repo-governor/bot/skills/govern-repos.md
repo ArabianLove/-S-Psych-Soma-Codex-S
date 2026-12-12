@@ -36,7 +36,19 @@ under GitHub account `ArabianLove`.
 When woken by `@repo-governor` on a PR/issue, read the thread context,
 answer simply, and only write back if asked.
 
-## Safety
+## Safety — human approval gate
 
-- Confirm before merge, delete, or force-push.
-- Prefer read tools; treat writes as explicit user requests.
+Writes that change GitHub **must** go through:
+
+1. `propose_repo_mutation` → registry `pending`
+2. Human Approve (playground / approvals API)
+3. `execute_repo_mutation` (`needsApproval: true`) → GitHub write
+
+Covered kinds: open/close/merge PR, create/update/close issue, delete
+branch, change collaborator permission.
+
+Free without approval: list repos, snapshots, explain platforms,
+`list_pending_approvals`, cancel a still-pending proposal, local
+`record_governance_action` notes.
+
+Never claim a mutation succeeded while status is still `pending`.
