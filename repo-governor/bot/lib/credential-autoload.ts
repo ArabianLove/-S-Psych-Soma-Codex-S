@@ -24,6 +24,11 @@ export const KNOWN_SECRET_NAMES = [
   "CODERABBIT_API_KEY",
   "CODACY_API_TOKEN",
   "CODACY_API_KEY",
+  "BITBUCKET_TOKEN",
+  "BITBUCKET_APP_PASSWORD",
+  "BITBUCKET_USERNAME",
+  "BITBUCKET_WEBHOOK_SECRET",
+  "GIT_REPO_ROOTS",
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "XAI_API_KEY",
@@ -321,7 +326,7 @@ export function autoloadCredentials(): {
       process.env.GH_TOKEN?.trim(),
   );
 
-  const runtimeDir = join(PROJECT_ROOT, "bot", "config");
+  const runtimeDir = join(PROJECT_ROOT, ".agent-serve");
   mkdirSync(runtimeDir, { recursive: true });
   const runtimeConfigPath = join(runtimeDir, "reviewer-runtime.autogen.json");
   const runtime = {

@@ -5,37 +5,33 @@ import {
   GITHUB_ACCOUNT_OWNER,
   listAccountRepos,
 } from "../lib/github-account.js";
+import { FULL_PERIMETER_POLICY } from "../lib/platform-scope.js";
 
 export default defineTool({
   description: prompt`
-    Discover repositories under the governed GitHub account
-    (${GITHUB_ACCOUNT_OWNER}) at call time. Never assume a fixed list —
-    call this whenever the user asks what repos exist, to search by name,
-    or before governing "all" repositories. Returns a live list with
-    totalMatched and pagination (offset / hasMore / nextOffset).
+    Discover ALL GitHub repositories reachable by the signed-in user
+    (full perimeter — no fixed catalog, no owner exclusion by default).
+    Optional owner/query filters only when the user asks. Part of the
+    three-platform governance surface with local Git and Bitbucket.
   `,
   effect: "read",
   inputSchema: z.object({
-    query: z
+    owner: z
       .string()
-      .max(120)
+      .max(100)
       .optional()
-      .describe("Optional name/description substring filter."),
+      .describe("Optional owner filter; omit for every accessible GitHub repo."),
+    query: z.string().max(120).optional(),
     includeArchived: z.boolean().optional(),
     includeForks: z.boolean().optional(),
     limit: z.number().int().min(1).max(500).optional(),
-    offset: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("Skip this many matches (use nextOffset from a prior call)."),
+    offset: z.number().int().min(0).optional(),
   }),
   async execute(input, ctx) {
     try {
       const octokit = await ctx.host.github.getOctokit();
       const result = await listAccountRepos(octokit, {
-        owner: GITHUB_ACCOUNT_OWNER,
+        owner: input.owner,
         query: input.query,
         includeArchived: input.includeArchived,
         includeForks: input.includeForks,
@@ -44,31 +40,22 @@ export default defineTool({
       });
       return {
         ok: true as const,
-        owner: result.owner,
+        ...FULL_PERIMETER_POLICY,
+        platform: result.platform,
+        ownerFilter: result.ownerFilter,
+        preferredOwnerHint: result.preferredOwnerHint ?? GITHUB_ACCOUNT_OWNER,
         totalMatched: result.totalMatched,
         offset: result.offset,
         limit: result.limit,
         hasMore: result.hasMore,
         nextOffset: result.nextOffset,
-        note:
-          "List is live from GitHub — not a hardcoded catalog. Pass query to narrow; use nextOffset when hasMore.",
-        repos: result.repos.map((r) => ({
-          fullName: r.fullName,
-          private: r.private,
-          description: r.description,
-          defaultBranch: r.defaultBranch,
-          htmlUrl: r.htmlUrl,
-          updatedAt: r.updatedAt,
-          language: r.language,
-          archived: r.archived,
-          fork: r.fork,
-        })),
+        repos: result.repos,
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return {
         ok: false as const,
-        owner: GITHUB_ACCOUNT_OWNER,
+        platform: "github" as const,
         error: message,
         hint:
           "GitHub auth missing locally. Hosted Cursor account connection or GITHUB_TOKEN / gh auth is required.",

@@ -1,15 +1,20 @@
 import type { Octokit } from "@octokit/rest";
 
 /**
- * Account scope for governance. This is the GitHub *owner*, not a fixed
- * repository list — every repo under this login is in scope and discovered
- * at call time.
+ * GitHub perimeter: **all** repositories reachable by the authenticated
+ * user (owner, collaborator, org member). No fixed catalog. Optional
+ * `owner` filter narrows results only when the user asks.
+ *
+ * `GITHUB_ACCOUNT_OWNER` is a preferred label / hint (ArabianLove), not
+ * an exclusion list — discovery still returns every other accessible repo.
  */
 export const GITHUB_ACCOUNT_OWNER = "ArabianLove";
 
 export type ListedRepo = {
+  platform: "github";
   fullName: string;
   name: string;
+  owner: string;
   private: boolean;
   description: string | null;
   defaultBranch: string;
@@ -42,9 +47,12 @@ function normalizeRepo(raw: RawRepo): ListedRepo | null {
   if (!fullName || !name) {
     return null;
   }
+  const owner = raw.owner?.login ?? fullName.split("/")[0] ?? "";
   return {
+    platform: "github",
     fullName,
     name,
+    owner,
     private: Boolean(raw.private),
     description: raw.description ?? null,
     defaultBranch: raw.default_branch ?? "main",
@@ -57,11 +65,6 @@ function normalizeRepo(raw: RawRepo): ListedRepo | null {
   };
 }
 
-function belongsToAccount(raw: RawRepo, owner: string): boolean {
-  const login = raw.owner?.login ?? raw.full_name?.split("/")[0];
-  return (login ?? "").toLowerCase() === owner.toLowerCase();
-}
-
 function mergeRawRepos(...batches: RawRepo[][]): RawRepo[] {
   const byFullName = new Map<string, RawRepo>();
   for (const batch of batches) {
@@ -70,7 +73,6 @@ function mergeRawRepos(...batches: RawRepo[][]): RawRepo[] {
       if (!key) {
         continue;
       }
-      // Prefer the later batch when both exist (auth listing often richer).
       byFullName.set(key, item);
     }
   }
@@ -81,19 +83,6 @@ function sortByUpdatedDesc(a: ListedRepo, b: ListedRepo): number {
   const at = a.updatedAt ?? "";
   const bt = b.updatedAt ?? "";
   return bt.localeCompare(at);
-}
-
-async function fetchOwnerRepos(
-  octokit: Octokit,
-  owner: string,
-): Promise<RawRepo[]> {
-  return (await octokit.paginate(octokit.rest.repos.listForUser, {
-    username: owner,
-    type: "all",
-    per_page: 100,
-    sort: "updated",
-    direction: "desc",
-  })) as RawRepo[];
 }
 
 async function fetchAuthenticatedRepos(
@@ -114,15 +103,28 @@ async function fetchAuthenticatedRepos(
   }
 }
 
+async function fetchOwnerRepos(
+  octokit: Octokit,
+  owner: string,
+): Promise<RawRepo[]> {
+  return (await octokit.paginate(octokit.rest.repos.listForUser, {
+    username: owner,
+    type: "all",
+    per_page: 100,
+    sort: "updated",
+    direction: "desc",
+  })) as RawRepo[];
+}
+
 /**
- * Discover every repository visible under the governed GitHub account.
- * Always merges the public/owner listing with the authenticated listing
- * (when available) so private repos and public owner repos both appear.
- * `totalMatched` is the full filter match count; `repos` is one page.
+ * Discover every GitHub repository visible to the signed-in user.
+ * By default includes archived and forks (full perimeter). Pass filters
+ * only when the user explicitly wants a subset.
  */
 export async function listAccountRepos(
   octokit: Octokit,
   options?: {
+    /** Optional owner filter; omit for the full authenticated set. */
     owner?: string;
     includeArchived?: boolean;
     includeForks?: boolean;
@@ -131,7 +133,9 @@ export async function listAccountRepos(
     offset?: number;
   },
 ): Promise<{
-  owner: string;
+  platform: "github";
+  ownerFilter: string | null;
+  preferredOwnerHint: string;
   totalMatched: number;
   offset: number;
   limit: number;
@@ -139,32 +143,42 @@ export async function listAccountRepos(
   nextOffset: number | null;
   repos: ListedRepo[];
 }> {
-  const owner = options?.owner ?? GITHUB_ACCOUNT_OWNER;
-  const includeArchived = options?.includeArchived ?? false;
+  const ownerFilter = options?.owner?.trim() || null;
+  // Full perimeter defaults: include archived + forks unless user filters.
+  const includeArchived = options?.includeArchived ?? true;
   const includeForks = options?.includeForks ?? true;
   const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
   const offset = Math.max(options?.offset ?? 0, 0);
   const query = (options?.query ?? "").trim().toLowerCase();
 
-  const [authRaw, ownerRaw] = await Promise.all([
-    fetchAuthenticatedRepos(octokit),
-    fetchOwnerRepos(octokit, owner),
-  ]);
-  const raw = mergeRawRepos(ownerRaw, authRaw ?? []);
+  const authRaw = await fetchAuthenticatedRepos(octokit);
+  const hintRaw = await fetchOwnerRepos(octokit, GITHUB_ACCOUNT_OWNER).catch(
+    () => [] as RawRepo[],
+  );
+  const extraOwnerRaw =
+    ownerFilter &&
+    ownerFilter.toLowerCase() !== GITHUB_ACCOUNT_OWNER.toLowerCase()
+      ? await fetchOwnerRepos(octokit, ownerFilter).catch(() => [] as RawRepo[])
+      : [];
+
+  const raw = mergeRawRepos(hintRaw, extraOwnerRaw, authRaw ?? []);
 
   const matched: ListedRepo[] = [];
   for (const item of raw) {
-    if (!belongsToAccount(item, owner)) {
-      continue;
-    }
-    if (!includeArchived && item.archived) {
-      continue;
-    }
-    if (!includeForks && item.fork) {
-      continue;
-    }
     const normalized = normalizeRepo(item);
     if (!normalized) {
+      continue;
+    }
+    if (
+      ownerFilter &&
+      normalized.owner.toLowerCase() !== ownerFilter.toLowerCase()
+    ) {
+      continue;
+    }
+    if (!includeArchived && normalized.archived) {
+      continue;
+    }
+    if (!includeForks && normalized.fork) {
       continue;
     }
     if (
@@ -184,7 +198,9 @@ export async function listAccountRepos(
   const hasMore = nextOffset < totalMatched;
 
   return {
-    owner,
+    platform: "github",
+    ownerFilter,
+    preferredOwnerHint: GITHUB_ACCOUNT_OWNER,
     totalMatched,
     offset,
     limit,
@@ -210,6 +226,7 @@ export function parseOwnerRepo(
 
 export type RepoSnapshotOk = {
   ok: true;
+  platform: "github";
   fullName: string;
   description: string | null;
   defaultBranch: string;
@@ -236,6 +253,7 @@ const SNAPSHOT_ISSUE_LIMIT = 20;
 const SNAPSHOT_PR_LIMIT = 20;
 const SNAPSHOT_BRANCH_LIMIT = 20;
 
+/** Snapshot any GitHub repo the token can read — full perimeter. */
 export async function getRepoSnapshot(
   octokit: Octokit,
   fullName: string,
@@ -244,13 +262,7 @@ export async function getRepoSnapshot(
   if (!parsed) {
     return {
       ok: false,
-      error: `Need owner/name like ${GITHUB_ACCOUNT_OWNER}/my-repo. Got: ${fullName}`,
-    };
-  }
-  if (parsed.owner.toLowerCase() !== GITHUB_ACCOUNT_OWNER.toLowerCase()) {
-    return {
-      ok: false,
-      error: `Only ${GITHUB_ACCOUNT_OWNER} repositories are in scope (got ${parsed.owner}).`,
+      error: `Need owner/name like owner/my-repo. Got: ${fullName}`,
     };
   }
 
@@ -267,8 +279,6 @@ export async function getRepoSnapshot(
         state: "open",
         per_page: SNAPSHOT_PR_LIMIT,
       }),
-      // issues.listForRepo mixes PRs + issues; paginate then filter PRs out
-      // so the first page of pure PRs cannot empty openIssues.
       octokit.paginate(octokit.rest.issues.listForRepo, {
         owner: parsed.owner,
         repo: parsed.repo,
@@ -294,6 +304,7 @@ export async function getRepoSnapshot(
 
     return {
       ok: true,
+      platform: "github",
       fullName: repo.full_name ?? `${parsed.owner}/${parsed.repo}`,
       description: repo.description ?? null,
       defaultBranch: repo.default_branch ?? "main",

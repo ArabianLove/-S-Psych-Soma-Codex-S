@@ -8,10 +8,9 @@ import {
 
 export default defineTool({
   description: prompt`
-    Read a live snapshot of one ${GITHUB_ACCOUNT_OWNER} repository:
-    description, default branch, open PRs, open issues, and recent
-    branch names. Use after list_account_repos when the user picks a
-    repo, or when they name one in chat.
+    Read a live snapshot of one GitHub repository the user can access
+    (full perimeter): description, default branch, open PRs, open issues,
+    and recent branches. Use after list_account_repos / list_all_governed_repos.
   `,
   effect: "read",
   inputSchema: z.object({
