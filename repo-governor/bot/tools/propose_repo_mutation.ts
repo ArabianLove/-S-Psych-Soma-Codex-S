@@ -31,23 +31,34 @@ const payloadSchema = z.object({
     .boolean()
     .optional()
     .describe("Bitbucket: close source branch after merge/open."),
+  localPath: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe("Absolute local Git working-copy path (platform=git)."),
+  remote: z
+    .string()
+    .max(100)
+    .optional()
+    .describe("Remote name for local_git_push (default origin)."),
 });
 
 export default defineTool({
   description: prompt`
-    Queue a GitHub or Bitbucket write (open/close/merge PR, and on GitHub
-    also issues / branch delete / collaborator permission) into the
-    human-approval registry. Does NOT mutate the host. After this, call
-    execute_repo_mutation with the returned id so a human must Approve
-    before anything runs. Read-only tools never need this.
-    Set platform=bitbucket for Bitbucket Cloud (owner = workspace).
+    Queue a write on GitHub, Bitbucket, or local Git into the human-approval
+    registry. Does NOT mutate the host. After this, call
+    execute_repo_mutation so a human must Approve before anything runs.
+    Absolute merge gate: merge_pull_request / local_git_merge / local_git_push
+    always require Approve — for coding agents AND human collaborators /
+    any PR or branch origin. Collaborator permission changes also require
+    Approve. Read-only tools never need this.
   `,
   effect: "idempotent",
   inputSchema: z.object({
     platform: z
-      .enum(["github", "bitbucket"])
+      .enum(["github", "bitbucket", "git"])
       .optional()
-      .describe("Defaults to github. Use bitbucket for Bitbucket Cloud PRs."),
+      .describe("Defaults to github. bitbucket = Cloud; git = local working copy."),
     kind: z.enum(MUTATION_KINDS),
     reason: z
       .string()
@@ -60,7 +71,11 @@ export default defineTool({
     const platform: MutationPlatform = input.platform ?? "github";
     const owner =
       input.payload.owner ||
-      (platform === "github" ? GITHUB_ACCOUNT_OWNER : "");
+      (platform === "github"
+        ? GITHUB_ACCOUNT_OWNER
+        : platform === "git"
+          ? "local"
+          : "");
     if (!owner) {
       return {
         ok: false as const,
@@ -79,11 +94,44 @@ export default defineTool({
         error: `Only ${GITHUB_ACCOUNT_OWNER} is in scope for GitHub writes.`,
       };
     }
+    if (platform === "git") {
+      if (
+        input.kind !== "local_git_merge" &&
+        input.kind !== "local_git_push"
+      ) {
+        return {
+          ok: false as const,
+          error:
+            "platform=git only supports local_git_merge and local_git_push.",
+        };
+      }
+      if (!input.payload.localPath) {
+        return {
+          ok: false as const,
+          error: "platform=git needs payload.localPath.",
+        };
+      }
+    }
+    if (
+      platform !== "git" &&
+      (input.kind === "local_git_merge" || input.kind === "local_git_push")
+    ) {
+      return {
+        ok: false as const,
+        error: `${input.kind} requires platform=git.`,
+      };
+    }
     if (input.kind === "merge_pull_request") {
       if (input.payload.number === undefined) {
         return {
           ok: false as const,
           error: "merge_pull_request needs payload.number.",
+        };
+      }
+      if (platform !== "github" && platform !== "bitbucket") {
+        return {
+          ok: false as const,
+          error: "merge_pull_request is for github|bitbucket; use local_git_merge for git.",
         };
       }
       const gate = await assertReadyForHumanMerge(
@@ -96,7 +144,7 @@ export default defineTool({
         return {
           ok: false as const,
           error: gate.error,
-          hint: "Wait for mark_pr_ready + rostered AI approvals (or none policy), then propose merge.",
+          hint: "Wait for mark_pr_ready + rostered AI approvals (or none policy), then propose merge. Gate applies to every PR author.",
         };
       }
     }
@@ -116,7 +164,7 @@ export default defineTool({
       fullName: record.fullName,
       reason: record.reason,
       nextStep:
-        "Ask the human to approve. Then call execute_repo_mutation with this approvalId. The host will park until they click Approve.",
+        "Ask the human to approve. Then call execute_repo_mutation with this approvalId. The host will park until they click Approve. No merge or collaborator change runs without that Approve — any author, any platform.",
     };
   },
 });

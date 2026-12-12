@@ -18,13 +18,21 @@ le tre piattaforme.
 Il governatore **rispetta sempre** tetto e roster scelti dall’utente
 (nessuna / exact N / max N). Non supera mai un massimo dichiarato.
 
-### Cancello umano (GitHub + Bitbucket)
+### Regole default fisse (tutte le piattaforme)
 
-Letture libere. Mutazioni: `propose_repo_mutation` (con `platform`) →
-Approve umano → `execute_repo_mutation` (`needsApproval: true`).
-Merge anche dopo Approve solo se la pipeline sulla stessa piattaforma è
-`ready_for_human_merge`. Bitbucket write: open/close/merge PR + delete
-branch (issue/collaboratori non ancora cablati). Git locale: solo discovery.
+Attive su **GitHub, Bitbucket, Git locale**; modificabili di volta in volta
+dall’utente. Dettaglio: `bot/instructions.md` + `get_governance_defaults`.
+
+1. Revisioni AI **0–5** (default **3**: Grok, Claude Opus, Codex)
+2. **Nessun merge** senza Approve umano — qualsiasi origine PR/branch
+3. Collaboratori/permessi solo dopo Approve (GitHub cablato; Bitbucket policy)
+
+### Cancello umano (GitHub + Bitbucket + Git locale)
+
+Letture libere. Mutazioni: `propose_repo_mutation` (`platform`) →
+Approve → `execute_repo_mutation` (`needsApproval: true`).
+Hosted merge anche dopo Approve solo se pipeline `ready_for_human_merge`.
+Git locale: `local_git_merge` / `local_git_push` dietro Approve.
 
 ## Come chiamarlo
 

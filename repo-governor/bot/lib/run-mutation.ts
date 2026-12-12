@@ -157,6 +157,12 @@ export async function runRepoMutation(
           },
         };
       }
+      case "local_git_merge":
+      case "local_git_push":
+        return {
+          ok: false,
+          error: `Use platform=git for ${kind} (local working copy).`,
+        };
       default: {
         const _exhaustive: never = kind;
         return { ok: false, error: `Unknown mutation kind: ${String(_exhaustive)}` };

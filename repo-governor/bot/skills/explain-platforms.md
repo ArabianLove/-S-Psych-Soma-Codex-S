@@ -32,11 +32,12 @@ Your laptop  --Git-->  local history
   real goal (list repos, check a PR, etc.).
 - Offer a next step: “Vuoi che elenchi i tuoi repo su GitHub?”
 
-## Formal PR + merge gate
+## Formal review + merge gate (all platforms)
 
-GitHub and Bitbucket share the same formal review pipeline (0–5 AI
-reviewers under user policy, then human Approve before merge). Local
-Git has no PR/merge gate — only working-copy discovery.
+GitHub, Bitbucket, and local Git share the same standing defaults:
+0–5 AI reviewers (silent default 3), absolute human Approve before any
+merge (any author), collaborator changes behind Approve. Local Git uses
+`local_git_merge` / `local_git_push` instead of hosted PR merge.
 
 ## Don't
 

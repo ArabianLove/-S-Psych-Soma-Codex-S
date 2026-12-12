@@ -231,7 +231,13 @@ export async function runBitbucketMutation(
       return {
         ok: false,
         error:
-          "Bitbucket collaborator/permission changes are not wired yet (different API from GitHub).",
+          "Bitbucket collaborator/permission changes are not wired yet (different API from GitHub). Policy still requires human Approve when available.",
+      };
+    case "local_git_merge":
+    case "local_git_push":
+      return {
+        ok: false,
+        error: `Use platform=git for ${kind} (local working copy).`,
       };
     default: {
       const _exhaustive: never = kind;

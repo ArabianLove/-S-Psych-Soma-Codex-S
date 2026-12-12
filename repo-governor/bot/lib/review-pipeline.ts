@@ -761,4 +761,4 @@ export async function listPipelines(
  * Reminder for chat / GitHub wakes.
  * Silent default = exact 3 (Codex, Grok, Claude). Explicit user policy wins.
  */
-export const REVIEWER_SELECTION_PROMPT = `Policy revisioni: se l'utente non dice nulla, usa il default exact 3 (Grok, Claude Opus, Codex). Range su istruzione: 0–5. Rabbit Code e Codacy solo come extra se attivati. Se dice nessuna / esattamente N / massimo N (e quali motori), rispettalo senza eccezioni. Chiama mark_pr_ready di conseguenza.`;
+export const REVIEWER_SELECTION_PROMPT = `Policy revisioni (GitHub+Bitbucket+Git): se l'utente non dice nulla, usa il default exact 3 (Grok, Claude Opus, Codex). Range su istruzione: 0–5. Rabbit Code e Codacy solo come extra se attivati. Se dice nessuna / esattamente N / massimo N (e quali motori), rispettalo senza eccezioni. Merge: MAI senza Approve umano, qualsiasi origine PR/branch. Chiama mark_pr_ready di conseguenza.`;

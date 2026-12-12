@@ -4,6 +4,13 @@ import {
 } from "@grok/agent-sdk/channels/bitbucket";
 import { REVIEWER_SELECTION_PROMPT } from "../lib/review-pipeline.js";
 import { FULL_PERIMETER_POLICY } from "../lib/platform-scope.js";
+import { GOVERNANCE_DEFAULTS_PROMPT } from "../lib/governance-defaults.js";
+
+const WAKE_CONTEXT = [
+  GOVERNANCE_DEFAULTS_PROMPT,
+  REVIEWER_SELECTION_PROMPT,
+  FULL_PERIMETER_POLICY.note,
+];
 
 /**
  * Bitbucket wake channel — full user perimeter (no hardcoded repo list
@@ -22,7 +29,7 @@ export default bitbucketChannel({
     }
     return {
       auth: defaultBitbucketAuth(ctx),
-      context: [REVIEWER_SELECTION_PROMPT, FULL_PERIMETER_POLICY.note],
+      context: WAKE_CONTEXT,
       title: `Bitbucket PR ${ctx.repository.fullName}#${pr.id}`,
     };
   },
@@ -40,7 +47,7 @@ export default bitbucketChannel({
     }
     return {
       auth: defaultBitbucketAuth(ctx),
-      context: [REVIEWER_SELECTION_PROMPT, FULL_PERIMETER_POLICY.note],
+      context: WAKE_CONTEXT,
     };
   },
 });

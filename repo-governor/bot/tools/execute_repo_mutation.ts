@@ -8,6 +8,7 @@ import {
 } from "../lib/approval-registry.js";
 import { runRepoMutation } from "../lib/run-mutation.js";
 import { runBitbucketMutation } from "../lib/run-bitbucket-mutation.js";
+import { runLocalGitMutation } from "../lib/run-local-git-mutation.js";
 import {
   assertReadyForHumanMerge,
   markHumanMerged,
@@ -39,10 +40,11 @@ type ExecuteResult = {
 
 export default defineTool({
   description: prompt`
-    Execute a previously proposed GitHub or Bitbucket mutation after a
-    human approves. ALWAYS requires human approval (playground Approve
-    button or POST /v1/session/:id/approvals/:callId). Pass approvalId
-    from propose_repo_mutation. Never use for read-only work.
+    Execute a previously proposed GitHub, Bitbucket, or local Git mutation
+    after a human approves. ALWAYS requires human approval (playground
+    Approve button or POST /v1/session/:id/approvals/:callId). Absolute
+    merge gate for every PR/branch origin. Pass approvalId from
+    propose_repo_mutation. Never use for read-only work.
   `,
   effect: "write",
   needsApproval: true,
@@ -50,7 +52,7 @@ export default defineTool({
     ok: false,
     dryRun: true,
     approvalId,
-    message: "Dry-run: mutation not sent to GitHub or Bitbucket.",
+    message: "Dry-run: mutation not sent to GitHub, Bitbucket, or local Git.",
   }),
   inputSchema: z.object({
     approvalId: z
@@ -107,6 +109,14 @@ export default defineTool({
           error: "merge_pull_request payload missing number.",
         };
       }
+      if (platform !== "github" && platform !== "bitbucket") {
+        return {
+          ok: false,
+          approvalId: pending.id,
+          platform,
+          error: "merge_pull_request requires platform github|bitbucket.",
+        };
+      }
       const gate = await assertReadyForHumanMerge(
         ctx.host.kv,
         pending.fullName,
@@ -131,11 +141,13 @@ export default defineTool({
       const outcome =
         platform === "bitbucket"
           ? await runBitbucketMutation(pending.kind, pending.payload)
-          : await runRepoMutation(
-              await ctx.host.github.getOctokit(),
-              pending.kind,
-              pending.payload,
-            );
+          : platform === "git"
+            ? await runLocalGitMutation(pending.kind, pending.payload)
+            : await runRepoMutation(
+                await ctx.host.github.getOctokit(),
+                pending.kind,
+                pending.payload,
+              );
       if (!outcome.ok) {
         await updateApproval(ctx.host.kv, pending.id, {
           status: "pending",
@@ -157,7 +169,8 @@ export default defineTool({
       });
       if (
         pending.kind === "merge_pull_request" &&
-        pending.payload.number !== undefined
+        pending.payload.number !== undefined &&
+        (platform === "github" || platform === "bitbucket")
       ) {
         await markHumanMerged(
           ctx.host.kv,

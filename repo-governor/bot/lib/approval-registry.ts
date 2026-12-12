@@ -12,12 +12,16 @@ export const MUTATION_KINDS = [
   "update_issue",
   "delete_branch",
   "change_collaborator_permission",
+  /** Local Git working copy — merge a branch into another (needs Approve). */
+  "local_git_merge",
+  /** Local Git working copy — push (needs Approve; never silent). */
+  "local_git_push",
 ] as const;
 
 export type MutationKind = (typeof MUTATION_KINDS)[number];
 
 /** Hosting for mutations that go through the human Approve gate. */
-export type MutationPlatform = "github" | "bitbucket";
+export type MutationPlatform = "github" | "bitbucket" | "git";
 
 export type MutationPayload = {
   owner: string;
@@ -42,6 +46,10 @@ export type MutationPayload = {
   mergeStrategy?: "merge_commit" | "squash" | "fast_forward";
   /** Bitbucket: close source branch after merge. */
   closeSourceBranch?: boolean;
+  /** Absolute path to a local Git working copy (platform=git). */
+  localPath?: string;
+  /** Remote name for local_git_push (default origin). */
+  remote?: string;
 };
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "cancelled" | "executed";

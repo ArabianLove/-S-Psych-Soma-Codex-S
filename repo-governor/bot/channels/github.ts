@@ -4,6 +4,13 @@ import {
 } from "@grok/agent-sdk/channels/github";
 import { REVIEWER_SELECTION_PROMPT } from "../lib/review-pipeline.js";
 import { FULL_PERIMETER_POLICY } from "../lib/platform-scope.js";
+import { GOVERNANCE_DEFAULTS_PROMPT } from "../lib/governance-defaults.js";
+
+const WAKE_CONTEXT = [
+  GOVERNANCE_DEFAULTS_PROMPT,
+  REVIEWER_SELECTION_PROMPT,
+  FULL_PERIMETER_POLICY.note,
+];
 
 /**
  * GitHub wake channel — full user perimeter. No repository names are
@@ -28,7 +35,7 @@ export default githubChannel({
     }
     return {
       auth: defaultGitHubAuth(ctx),
-      context: [REVIEWER_SELECTION_PROMPT, FULL_PERIMETER_POLICY.note],
+      context: WAKE_CONTEXT,
       title: `PR #${pr.number} ${ctx.repository.owner}/${ctx.repository.name}`,
     };
   },
@@ -39,7 +46,7 @@ export default githubChannel({
     }
     return {
       auth: defaultGitHubAuth(ctx),
-      context: [REVIEWER_SELECTION_PROMPT, FULL_PERIMETER_POLICY.note],
+      context: WAKE_CONTEXT,
     };
   },
 
@@ -54,7 +61,7 @@ export default githubChannel({
     return {
       auth: defaultGitHubAuth(ctx),
       admission: "coalesce" as const,
-      context: [REVIEWER_SELECTION_PROMPT, FULL_PERIMETER_POLICY.note],
+      context: WAKE_CONTEXT,
     };
   },
 });

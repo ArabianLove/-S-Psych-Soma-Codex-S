@@ -24,16 +24,17 @@ Claude selected + Claude coded the PR → that slot uses `reviewer-composer`
 
 Never exceed an explicit max. Never invent a different default than the three.
 
-## Platforms
+## Platforms (same default rules everywhere)
 
 | Platform | `platform` arg | Notes |
 | --- | --- | --- |
-| GitHub | `github` (default) | Full PR + issue + collaborator mutations |
+| GitHub | `github` (default) | Full PR + issue + collaborator mutations; merge only after Approve |
 | Bitbucket | `bitbucket` | PR open/close/merge + delete_branch; same AI roster + human gate |
-| Local Git | — | No PR merge gate (discovery only) |
+| Local Git | `git` | `local_git_merge` / `local_git_push` behind Approve (no silent merge) |
 
-Always pass the same `platform` to `mark_pr_ready`, `record_ai_review`,
-`get_review_pipeline_status`, and `propose_repo_mutation`.
+Standing defaults: `get_governance_defaults`. Always pass the same
+`platform` to pipeline/mutation tools. Merge gate applies to **every**
+author (agents and human collaborators).
 
 ## Steps
 
