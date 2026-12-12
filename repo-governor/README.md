@@ -5,13 +5,17 @@ tutti i repository GitHub **ArabianLove**, fa passare ogni PR da **tre
 revisioni AI distinte** (Grok / Claude / Composer) prima del merge umano,
 e spiega Git, GitHub e Bitbucket (“bucket”).
 
-### Tre revisori (già configurati)
+### Tre revisori (motori distinti)
 
-| Istanza | Modello |
-| --- | --- |
-| `reviewer-grok` | `grok-4.7` |
-| `reviewer-claude` | `claude-4.5-sonnet` |
-| `reviewer-composer` | `composer-2.5` |
+| Slot | Istanza | Motore | Modello |
+| --- | --- | --- | --- |
+| 1 | `reviewer-codex` | Codex (OpenAI) | `gpt-5.4` |
+| 2 | `reviewer-grok` | Grok (xAI) | `grok-4.7` |
+| 3 | `reviewer-claude` | Claude **Opus** | `claude-4.5-opus` |
+
+Se Claude ha scritto la PR, lo slot 3 usa `reviewer-composer` (`composer-2.5`).
+Opus (non Sonnet) è il default sullo slot Claude per più profondità di review;
+Sonnet resta configurabile.
 
 ## Come chiamarlo (punto di ingresso)
 

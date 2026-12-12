@@ -1,12 +1,11 @@
 /**
  * Triple-AI review pipeline.
  *
- * Coding agents (Grok Build, Claude, CurCode, …) write code.
- * repo-governor only supervises. When a coder marks a PR ready:
- *   1) flag `prReadyForReview`
- *   2) three different AI reviewer instances must approve
- *   3) only then status → ready_for_human_merge
- * Human merge still goes through the approval gate (propose → Approve → execute).
+ * Coding agents write code. repo-governor only supervises.
+ * Default reviewers (three different LLM engines):
+ *   1) Codex  2) Grok  3) Claude
+ * If Claude wrote the PR, slot 3 swaps to Composer so the coder
+ * never reviews their own work. Exactly three instances every time.
  */
 
 type KvStore = {
@@ -14,37 +13,106 @@ type KvStore = {
   put(key: string, value: unknown): Promise<void>;
 };
 
-export type ReviewerId = "reviewer-grok" | "reviewer-claude" | "reviewer-composer";
+export type ReviewerId =
+  | "reviewer-codex"
+  | "reviewer-grok"
+  | "reviewer-claude"
+  | "reviewer-composer";
 
 export type ReviewerConfig = {
   id: ReviewerId;
   label: string;
-  /** Cursor model id — must differ across the three reviewers. */
+  /** Cursor / Agent SDK model id — must differ across the three slots. */
   modelId: string;
+  engine: string;
   focus: string;
 };
 
-/** Configurable, distinct AI instances. Change modelId here to retarget. */
+/** Slot 1 — OpenAI Codex family (not the user's habitual coder). */
+export const REVIEWER_CODEX: ReviewerConfig = {
+  id: "reviewer-codex",
+  label: "Codex reviewer",
+  modelId: "gpt-5.4",
+  engine: "Codex (OpenAI)",
+  focus: "correctness, security footguns, incomplete implementations",
+};
+
+/** Slot 2 — Grok. */
+export const REVIEWER_GROK: ReviewerConfig = {
+  id: "reviewer-grok",
+  label: "Grok reviewer",
+  modelId: "grok-4.7",
+  engine: "Grok (xAI)",
+  focus: "logic bugs, regressions, incomplete diffs",
+};
+
+/**
+ * Slot 3 default — Claude Opus (not Sonnet).
+ * Opus: deeper PR analysis, better at subtle design/contract issues;
+ * higher cost and latency than Sonnet. For a gate-before-human role,
+ * depth beats speed. To use Sonnet instead, set modelId to
+ * `claude-4.5-sonnet` here and in `bot/subagents/reviewer-claude/agent.ts`.
+ */
+export const REVIEWER_CLAUDE: ReviewerConfig = {
+  id: "reviewer-claude",
+  label: "Claude reviewer",
+  modelId: "claude-4.5-opus",
+  engine: "Claude Opus (Anthropic)",
+  focus: "design clarity, edge cases, API contracts (deep review)",
+};
+
+/**
+ * Slot 3 alternate when Claude authored the code.
+ * Kept distinct from Codex and Grok. ("Rabbit Code" reserved for a future
+ * fourth engine — not used while the pipeline requires exactly three.)
+ */
+export const REVIEWER_COMPOSER_ALT: ReviewerConfig = {
+  id: "reviewer-composer",
+  label: "Composer reviewer (Claude substitute)",
+  modelId: "composer-2.5",
+  engine: "Composer (Cursor)",
+  focus: "style, missing tests, repo conventions — used when Claude coded the PR",
+};
+
 export const DEFAULT_REVIEWERS: readonly ReviewerConfig[] = [
-  {
-    id: "reviewer-grok",
-    label: "Grok reviewer",
-    modelId: "grok-4.7",
-    focus: "logic bugs, regressions, incomplete diffs",
-  },
-  {
-    id: "reviewer-claude",
-    label: "Claude reviewer",
-    modelId: "claude-4.5-sonnet",
-    focus: "design clarity, edge cases, API contracts",
-  },
-  {
-    id: "reviewer-composer",
-    label: "Composer reviewer",
-    modelId: "composer-2.5",
-    focus: "style consistency, missing tests, repo conventions",
-  },
+  REVIEWER_CODEX,
+  REVIEWER_GROK,
+  REVIEWER_CLAUDE,
 ] as const;
+
+function looksLikeClaudeCoder(codingAgent: string | null | undefined): boolean {
+  if (!codingAgent) {
+    return false;
+  }
+  const s = codingAgent.toLowerCase();
+  return (
+    s.includes("claude") ||
+    s.includes("anthropic") ||
+    s.includes("sonnet") ||
+    s.includes("opus")
+  );
+}
+
+/**
+ * Build the three-reviewer roster. Engines stay independent:
+ * different ids, different modelIds, separate subagent processes.
+ */
+export function resolveReviewers(
+  codingAgent?: string | null,
+): ReviewerConfig[] {
+  const third = looksLikeClaudeCoder(codingAgent)
+    ? REVIEWER_COMPOSER_ALT
+    : REVIEWER_CLAUDE;
+  const reviewers = [REVIEWER_CODEX, REVIEWER_GROK, third];
+  const modelIds = new Set(reviewers.map((r) => r.modelId));
+  const engines = new Set(reviewers.map((r) => r.engine));
+  if (modelIds.size < 3 || engines.size < 3) {
+    throw new Error(
+      "Reviewer independence check failed: need three distinct engines/models.",
+    );
+  }
+  return reviewers;
+}
 
 export type PipelinePhase =
   | "idle"
@@ -71,10 +139,10 @@ export type ReviewPipelineRecord = {
   prNumber: number;
   headSha: string | null;
   phase: PipelinePhase;
-  /** Notification flag: coding agent said the PR is ready. */
   prReadyForReview: boolean;
   readyNotifiedAt: string | null;
   codingAgent: string | null;
+  claudeSubstituted: boolean;
   reviewers: ReviewerConfig[];
   reviews: AiReviewRecord[];
   createdAt: string;
@@ -127,20 +195,19 @@ export function allReviewersApproved(record: ReviewPipelineRecord): boolean {
 }
 
 export function missingReviewers(record: ReviewPipelineRecord): ReviewerId[] {
-  const approvedOrPending = new Set(
+  const approved = new Set(
     record.reviews
       .filter((r) => r.verdict === "approve")
       .map((r) => r.reviewerId),
   );
-  // Any request_changes blocks; still list missing approve slots.
-  const requested = new Set(
+  const blocked = new Set(
     record.reviews
       .filter((r) => r.verdict === "request_changes")
       .map((r) => r.reviewerId),
   );
   return record.reviewers
     .map((r) => r.id)
-    .filter((id) => !approvedOrPending.has(id) || requested.has(id));
+    .filter((id) => !approved.has(id) || blocked.has(id));
 }
 
 export async function getPipeline(
@@ -162,21 +229,13 @@ export async function markPrReadyForReview(
     headSha?: string;
     codingAgent?: string;
     note?: string;
-    reviewers?: ReviewerConfig[];
   },
 ): Promise<ReviewPipelineRecord> {
   const now = new Date().toISOString();
   const existing = await getPipeline(kv, input.fullName, input.prNumber);
-  const reviewers = input.reviewers ?? [...DEFAULT_REVIEWERS];
-  const modelIds = new Set(reviewers.map((r) => r.modelId));
-  if (modelIds.size < reviewers.length) {
-    throw new Error(
-      "Each reviewer instance must use a different modelId (diversity gate).",
-    );
-  }
-  if (reviewers.length !== 3) {
-    throw new Error("Review pipeline requires exactly three reviewer instances.");
-  }
+  const codingAgent = input.codingAgent ?? existing?.codingAgent ?? null;
+  const reviewers = resolveReviewers(codingAgent);
+  const claudeSubstituted = looksLikeClaudeCoder(codingAgent);
 
   const record: ReviewPipelineRecord = {
     id: existing?.id ?? newId(),
@@ -186,15 +245,17 @@ export async function markPrReadyForReview(
     phase: "pr_ready_for_review",
     prReadyForReview: true,
     readyNotifiedAt: now,
-    codingAgent: input.codingAgent ?? existing?.codingAgent ?? null,
+    codingAgent,
+    claudeSubstituted,
     reviewers,
     reviews: [],
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     note:
       input.note ??
-      existing?.note ??
-      "Coding agent marked PR ready — triple AI review required before human merge.",
+      (claudeSubstituted
+        ? "PR ready. Claude coded this PR — slot 3 uses Composer instead of Claude."
+        : "PR ready — Codex, Grok, Claude must all approve before human merge."),
   };
 
   await kv.put(pipelineKey(input.fullName, input.prNumber), record);
@@ -229,7 +290,9 @@ export async function recordAiReview(
   }
   const cfg = reviewerById(current.reviewers, input.reviewerId);
   if (!cfg) {
-    throw new Error(`Unknown reviewerId ${input.reviewerId}`);
+    throw new Error(
+      `reviewerId ${input.reviewerId} is not on this pipeline roster (${current.reviewers.map((r) => r.id).join(", ")}).`,
+    );
   }
 
   const now = new Date().toISOString();
@@ -248,9 +311,7 @@ export async function recordAiReview(
   let phase: PipelinePhase = "ai_reviews_in_progress";
   if (nextReviews.some((r) => r.verdict === "request_changes")) {
     phase = "ai_reviews_failed";
-  } else if (
-    allReviewersApproved({ ...current, reviews: nextReviews })
-  ) {
+  } else if (allReviewersApproved({ ...current, reviews: nextReviews })) {
     phase = "ready_for_human_merge";
   }
 
@@ -268,22 +329,27 @@ export async function assertReadyForHumanMerge(
   kv: KvStore,
   fullName: string,
   prNumber: number,
-): Promise<{ ok: true; pipeline: ReviewPipelineRecord } | { ok: false; error: string }> {
+): Promise<
+  { ok: true; pipeline: ReviewPipelineRecord } | { ok: false; error: string }
+> {
   const pipeline = await getPipeline(kv, fullName, prNumber);
   if (!pipeline) {
     return {
       ok: false,
-      error: `No triple-review pipeline for ${fullName}#${prNumber}. Coding agent must mark the PR ready first.`,
+      error: `No triple-review pipeline for ${fullName}#${prNumber}. Mark the PR ready first.`,
     };
   }
   if (!pipeline.prReadyForReview) {
     return { ok: false, error: "PR ready flag is false." };
   }
-  if (pipeline.phase !== "ready_for_human_merge" && pipeline.phase !== "human_merged") {
+  if (
+    pipeline.phase !== "ready_for_human_merge" &&
+    pipeline.phase !== "human_merged"
+  ) {
     const missing = missingReviewers(pipeline);
     return {
       ok: false,
-      error: `Human merge blocked until three distinct AI approvals. phase=${pipeline.phase}; missing=${missing.join(",") || "none (check request_changes)"}.`,
+      error: `Human merge blocked until three distinct AI approvals. phase=${pipeline.phase}; missing=${missing.join(",") || "none"}.`,
     };
   }
   return { ok: true, pipeline };

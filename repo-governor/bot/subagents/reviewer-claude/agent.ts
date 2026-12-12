@@ -2,9 +2,9 @@ import { defineAgent } from "@grok/agent-sdk";
 
 export default defineAgent({
   description:
-    "Second of three PR reviewers (Claude instance). Use after mark_pr_ready. Focus on design clarity, edge cases, API contracts. Return approve or request_changes. Never write code.",
+    "Third of three PR reviewers — Claude Opus / Anthropic (claude-4.5-opus). Deeper analysis than Sonnet. Skip when Claude wrote the PR (use reviewer-composer). Never write application code.",
   model: {
-    id: "claude-4.5-sonnet",
+    id: "claude-4.5-opus",
     params: [{ id: "reasoning_effort", value: "high" }],
   },
 });

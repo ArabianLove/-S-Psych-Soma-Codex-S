@@ -2,7 +2,7 @@ import { defineAgent } from "@grok/agent-sdk";
 
 export default defineAgent({
   description:
-    "Third of three PR reviewers (Composer instance). Use after mark_pr_ready. Focus on style, missing tests, repo conventions. Return approve or request_changes. Never write code.",
+    "Alternate third PR reviewer — Composer (composer-2.5). Used only when Claude wrote the PR, so Claude does not review their own code. Never write application code.",
   model: {
     id: "composer-2.5",
   },

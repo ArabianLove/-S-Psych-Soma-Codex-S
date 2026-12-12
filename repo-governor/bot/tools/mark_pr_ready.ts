@@ -2,17 +2,15 @@ import { prompt } from "@grok/agent-sdk";
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { GITHUB_ACCOUNT_OWNER } from "../lib/github-account.js";
-import {
-  DEFAULT_REVIEWERS,
-  markPrReadyForReview,
-} from "../lib/review-pipeline.js";
+import { markPrReadyForReview } from "../lib/review-pipeline.js";
 
 export default defineTool({
   description: prompt`
     Flag that a coding agent marked a PR ready for review. Sets
-    prReadyForReview=true and starts the triple-AI pipeline. Does NOT
-    merge and does NOT write code. After this, delegate to
-    reviewer-grok, reviewer-claude, and reviewer-composer, then
+    prReadyForReview=true and starts the triple-AI pipeline
+    (Codex → Grok → Claude, or Composer instead of Claude if Claude
+    wrote the code). Does NOT merge and does NOT write code. After
+    this, delegate to the three rostered subagents, then
     record_ai_review for each. Human merge is blocked until all three
     approve.
   `,
@@ -47,7 +45,6 @@ export default defineTool({
         headSha: input.headSha,
         codingAgent: input.codingAgent,
         note: input.note,
-        reviewers: [...DEFAULT_REVIEWERS],
       });
       return {
         ok: true as const,
@@ -56,14 +53,17 @@ export default defineTool({
         pipelineId: record.id,
         fullName: record.fullName,
         prNumber: record.prNumber,
+        claudeSubstituted: record.claudeSubstituted,
         reviewers: record.reviewers.map((r) => ({
           id: r.id,
           label: r.label,
+          engine: r.engine,
           modelId: r.modelId,
           focus: r.focus,
         })),
-        nextStep:
-          "Delegate to reviewer-grok, then reviewer-claude, then reviewer-composer. After each, call record_ai_review. Human merge waits for three approvals.",
+        nextStep: record.claudeSubstituted
+          ? "Delegate to reviewer-codex, reviewer-grok, reviewer-composer (Claude coded this PR). Then record_ai_review each."
+          : "Delegate to reviewer-codex, reviewer-grok, reviewer-claude. Then record_ai_review each.",
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

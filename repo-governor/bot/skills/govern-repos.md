@@ -1,7 +1,7 @@
 # Govern repositories by conversation
 
 Use when overseeing ArabianLove repos. **You never write application code** —
-coders (Grok Build, Claude, CurCode, …) do. You supervise.
+coders (Grok Build, Claude, CurCode, Codex, …) do. You supervise.
 
 ## Principles
 
@@ -11,30 +11,34 @@ coders (Grok Build, Claude, CurCode, …) do. You supervise.
 
 ## Triple-AI review before human merge
 
-Configured reviewer instances (distinct models):
+Default roster — **three different LLM engines**:
 
-| Subagent | Model id | Focus |
-| --- | --- | --- |
-| `reviewer-grok` | `grok-4.7` | logic, regressions |
-| `reviewer-claude` | `claude-4.5-sonnet` | design, edge cases |
-| `reviewer-composer` | `composer-2.5` | tests, conventions |
+| Slot | Subagent | Engine | Model id |
+| --- | --- | --- | --- |
+| 1 | `reviewer-codex` | Codex (OpenAI) | `gpt-5.4` |
+| 2 | `reviewer-grok` | Grok (xAI) | `grok-4.7` |
+| 3 | `reviewer-claude` | Claude Opus (Anthropic) | `claude-4.5-opus` |
+
+If `codingAgent` looks like Claude, slot 3 becomes `reviewer-composer`
+(`composer-2.5`) so Claude does not review their own PR.
+
+Independence: separate subagent dirs, distinct `modelId` + `engine`,
+`resolveReviewers()` refuses duplicate engines.
 
 Flow:
 
-1. Coding agent says PR ready → `mark_pr_ready` (`prReadyForReview=true`).
-2. Delegate to all three subagents (different instances catch different bugs).
+1. `mark_pr_ready` (`prReadyForReview=true`) — pass `codingAgent`.
+2. Delegate to the three rostered subagents.
 3. `record_ai_review` after each.
-4. Only when phase is `ready_for_human_merge` may you propose merge to the human.
+4. Only `ready_for_human_merge` → propose merge to the human.
 5. Human still Approves `execute_repo_mutation`.
 
-`get_review_pipeline_status` shows the flag and missing reviewers.
+## Human approval gate
 
-## Human approval gate (GitHub writes)
-
-Writes: `propose_repo_mutation` → human Approve → `execute_repo_mutation`.
-Reads stay free. Merge is double-gated (triple AI + human).
+Writes: propose → human Approve → execute. Merge is double-gated
+(triple AI + human).
 
 ## Safety
 
-- Never claim merge is allowed while AI reviews are incomplete.
-- Never write code yourself; send change requests back to the coding agent.
+- Never send the PR to the human before three AI approvals.
+- Never write the fix yourself.

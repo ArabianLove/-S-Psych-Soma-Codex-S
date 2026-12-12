@@ -66,7 +66,7 @@ export default defineTool({
         return {
           ok: false as const,
           error: gate.error,
-          hint: "Wait for mark_pr_ready + three AI approvals (Grok, Claude, Composer).",
+          hint: "Wait for mark_pr_ready + three AI approvals (Codex, Grok, Claude/Composer).",
         };
       }
     }

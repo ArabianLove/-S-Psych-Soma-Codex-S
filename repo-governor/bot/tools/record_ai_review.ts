@@ -19,6 +19,7 @@ export default defineTool({
     fullName: z.string().min(3).max(200),
     prNumber: z.number().int().positive(),
     reviewerId: z.enum([
+      "reviewer-codex",
       "reviewer-grok",
       "reviewer-claude",
       "reviewer-composer",

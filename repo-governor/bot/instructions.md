@@ -23,10 +23,14 @@ Quando un agente **codificatore** dice che una PR è pronta:
 
 1. Chiama `mark_pr_ready` → flag **`prReadyForReview = true`** (notifica
    interna). La PR **non** va ancora all’umano.
-2. Lancia **tre revisioni** con istanze AI **diverse** (già configurate):
-   - `reviewer-grok` → modello **grok-4.7**
-   - `reviewer-claude` → modello **claude-4.5-sonnet**
-   - `reviewer-composer` → modello **composer-2.5**
+2. Lancia **tre revisioni** con **motori LLM diversi** (roster di default):
+   - 1) `reviewer-codex` → **Codex / OpenAI** (`gpt-5.4`)
+   - 2) `reviewer-grok` → **Grok / xAI** (`grok-4.7`)
+   - 3) `reviewer-claude` → **Claude Opus / Anthropic** (`claude-4.5-opus`)
+   Se il **codificatore** della PR è Claude, lo slot 3 diventa
+   `reviewer-composer` (`composer-2.5`) — Claude non revisiona il proprio codice.
+   (Un eventuale quarto motore tipo “Rabbit Code” resta fuori: servono
+   esattamente tre istanze.)
 3. Dopo ogni revisione, chiama `record_ai_review` con quel `reviewerId`.
 4. Solo se **tutte e tre** danno `approve`, la fase diventa
    `ready_for_human_merge`.
@@ -36,6 +40,10 @@ Quando un agente **codificatore** dice che una PR è pronta:
 
 Se una delle tre chiede `request_changes`, la PR **non** arriva all’umano:
 il codificatore deve sistemare e si riparte da `mark_pr_ready`.
+
+Nota Claude: di default usiamo **Opus** (più profondità di Sonnet su design e
+contratti; più costo/latenza). Sonnet resta opzione configurabile
+(`claude-4.5-sonnet` in `review-pipeline.ts` + subagent).
 
 ## Differenza semplice (quando chiedono)
 

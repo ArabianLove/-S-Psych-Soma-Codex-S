@@ -1,29 +1,27 @@
 # Triple-review pipeline
 
-Use when a coding agent marks a PR ready, or the user asks about AI review
-status before human merge.
+## Who the three engines are
 
-## Who the three instances are (fixed defaults)
+| Order | Subagent | Engine | Model |
+| --- | --- | --- | --- |
+| 1 | `reviewer-codex` | Codex (OpenAI) | `gpt-5.4` |
+| 2 | `reviewer-grok` | Grok (xAI) | `grok-4.7` |
+| 3 | `reviewer-claude` | Claude Opus | `claude-4.5-opus` |
 
-1. **reviewer-grok** — model `grok-4.7`
-2. **reviewer-claude** — model `claude-4.5-sonnet`
-3. **reviewer-composer** — model `composer-2.5`
+Slot 3 alternate (only if Claude coded the PR): `reviewer-composer` /
+`composer-2.5`. A fourth engine (e.g. “Rabbit Code”) is out of scope while
+the pipeline requires exactly three.
 
-They are already chosen in `bot/lib/review-pipeline.ts` (`DEFAULT_REVIEWERS`)
-and as subagents under `bot/subagents/`. Each must keep a **different**
-`modelId`.
+### Why Opus (not Sonnet) on slot 3
+
+Documented choice: Opus gives deeper PR analysis (design/contracts/edge
+cases) at higher cost and latency. Sonnet is faster/cheaper. For a
+before-human merge gate, prefer depth. Sonnet remains configurable by
+changing `REVIEWER_CLAUDE.modelId` and the subagent `model.id` to
+`claude-4.5-sonnet`.
 
 ## Steps
 
-1. `mark_pr_ready` — sets notification flag `prReadyForReview`.
-2. `task` → `reviewer-grok`, then `record_ai_review`.
-3. `task` → `reviewer-claude`, then `record_ai_review`.
-4. `task` → `reviewer-composer`, then `record_ai_review`.
-5. If all approve → tell the human the PR is ready for **their** merge Approve.
-6. If any `request_changes` → stop; ask the coding agent to fix; re-mark ready.
-
-## Do not
-
-- Skip a reviewer.
-- Send the PR to the human before phase `ready_for_human_merge`.
-- Write the fix yourself (governor only).
+1. `mark_pr_ready` with `codingAgent` set.
+2. `task` → each rostered reviewer → `record_ai_review`.
+3. All approve → human merge Approve via `execute_repo_mutation`.

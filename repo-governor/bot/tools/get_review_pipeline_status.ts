@@ -10,8 +10,8 @@ import {
 export default defineTool({
   description: prompt`
     Read the triple-AI review pipeline status for one PR, or list recent
-    pipelines. Shows prReadyForReview flag, phase, and which of the three
-    reviewers (Grok / Claude / Composer) still need to approve.
+    pipelines. Shows prReadyForReview flag, phase, roster (Codex / Grok /
+    Claude or Composer substitute), and missing approvals.
   `,
   effect: "read",
   inputSchema: z.object({
