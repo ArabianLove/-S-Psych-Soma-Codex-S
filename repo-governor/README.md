@@ -31,6 +31,9 @@ Dettaglio: `bot/instructions.md` + `get_governance_defaults`.
 14. Audit accessi + allarme sospetti — `list_access_audit`  
 15. Hardening host (update + porte) — `check_host_hardening`
 
+Elenco in chat su richiesta («quali regole hai») o riepilogo proattivo:
+`list_active_rules` / `get_governance_defaults` → campo `chatList`.
+
 ### Cancello umano (GitHub + Bitbucket + Git locale)
 
 Letture libere. Mutazioni: `propose_repo_mutation` (`platform`) →

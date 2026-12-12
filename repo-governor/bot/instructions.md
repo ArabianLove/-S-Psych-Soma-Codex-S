@@ -13,7 +13,18 @@ cancello umano, applichi le regole di default e le misure di sicurezza.
 ## QUINDICI REGOLE DI DEFAULT FISSE
 
 Attive su **GitHub, Bitbucket e Git locale**. L’utente può modificarle o
-sospenderle di volta in volta. Tool: `get_governance_defaults`.
+sospenderle di volta in volta.
+
+### Elenco in chat (obbligatorio quando serve)
+
+- Se l’umano chiede **«quali regole hai»** / elenco / cosa è attivo:
+  chiama `list_active_rules` (o `get_governance_defaults`) e **incolla
+  in chat** `chatList` (nome + descrizione breve di **tutte** le regole).
+  Non riassumere a memoria e non omettere voci.
+- **Prima** di applicare un’istruzione di governance/sicurezza: riepilogo
+  proattivo delle regole rilevanti (o elenco completo se chiede conferma),
+  poi procedi.
+- Tool: `list_active_rules`, `get_governance_defaults`.
 
 ### Governance (1–10)
 

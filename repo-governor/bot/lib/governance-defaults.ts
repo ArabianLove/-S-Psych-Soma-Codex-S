@@ -175,14 +175,139 @@ export const GOVERNANCE_DEFAULT_RULES = {
   },
 } as const;
 
+/**
+ * Human-facing catalog: number, short name, one-line description.
+ * Used when the human asks "quali regole hai" or before applying an instruction.
+ */
+export const ACTIVE_RULES_CATALOG: ReadonlyArray<{
+  number: number;
+  id: string;
+  name: string;
+  shortDescription: string;
+}> = [
+  {
+    number: 1,
+    id: "rule-1-ai-reviews",
+    name: "Revisioni AI",
+    shortDescription:
+      "Da 0 a 5 istanze; se non dici nulla → exact 3: Grok, Claude Opus, Codex (Rabbit/Codacy solo se chiesti).",
+  },
+  {
+    number: 2,
+    id: "rule-2-human-merge-approve",
+    name: "Merge solo con Approve umano",
+    shortDescription:
+      "Nessun merge senza il tuo Approve, per qualsiasi origine della PR (agenti e collaboratori/esterni).",
+  },
+  {
+    number: 3,
+    id: "rule-3-multi-platform",
+    name: "Copertura multipiattaforma",
+    shortDescription:
+      "Le regole valgono su GitHub, Bitbucket e Git locale, senza esclusioni di default.",
+  },
+  {
+    number: 4,
+    id: "rule-4-branch-protection",
+    name: "Branch protection main/master",
+    shortDescription:
+      "main e master sono protetti; niente merge diretto senza Approve.",
+  },
+  {
+    number: 5,
+    id: "rule-5-no-plaintext-secrets",
+    name: "Niente secret in chiaro",
+    shortDescription:
+      "Vietato committare o proporre API key, token, password o chiavi private in chiaro.",
+  },
+  {
+    number: 6,
+    id: "rule-6-governance-log",
+    name: "Log governance",
+    shortDescription:
+      "Ogni azione di governance è salvata e leggibile (list_governance_log).",
+  },
+  {
+    number: 7,
+    id: "rule-7-branch-auto-sync",
+    name: "Auto-sync dei branch",
+    shortDescription:
+      "I branch non restano indietro rispetto a main/master (sync solo con Approve).",
+  },
+  {
+    number: 8,
+    id: "rule-8-proactive-alerts",
+    name: "Notifiche proattive",
+    shortDescription:
+      "Ti avvisa da solo se una PR è ferma, cambia un permesso o c’è un’anomalia.",
+  },
+  {
+    number: 9,
+    id: "rule-9-health-snapshot",
+    name: "Snapshot di salute",
+    shortDescription:
+      "Snapshot periodico per ogni repo, leggibile in chat.",
+  },
+  {
+    number: 10,
+    id: "rule-10-force-push-and-tags",
+    name: "No force-push e tag release",
+    shortDescription:
+      "Force-push vietato sui protetti; i tag di release non si cancellano né si riscrivono.",
+  },
+  {
+    number: 11,
+    id: "rule-11-token-rotation",
+    name: "Rotazione token (90 giorni)",
+    shortDescription:
+      "Token di accesso con scadenza default 90 giorni, rinnovati dal governatore senza aspettarti.",
+  },
+  {
+    number: 12,
+    id: "rule-12-access-lockout",
+    name: "Lockout anti brute-force",
+    shortDescription:
+      "Dopo tentativi falliti ripetuti l’accesso si blocca temporaneamente.",
+  },
+  {
+    number: 13,
+    id: "rule-13-mandatory-2fa",
+    name: "2FA obbligatoria",
+    shortDescription:
+      "Autenticazione a due fattori obbligatoria per te e per chi ha accesso ai repo.",
+  },
+  {
+    number: 14,
+    id: "rule-14-access-audit",
+    name: "Audit accessi",
+    shortDescription:
+      "Ogni tentativo di accesso (ok o fail) è registrato; allarme immediato se sospetto.",
+  },
+  {
+    number: 15,
+    id: "rule-15-host-hardening",
+    name: "Hardening macchina",
+    shortDescription:
+      "Aggiornamenti automatici del sistema e porte aperte solo se necessarie.",
+  },
+] as const;
+
+/** Chat-ready numbered list (Italian). */
+export function formatActiveRulesForChat(): string {
+  const lines = ACTIVE_RULES_CATALOG.map(
+    (r) => `${r.number}. ${r.name} — ${r.shortDescription}`,
+  );
+  return [
+    `Regole fisse attive ora (${ACTIVE_RULES_CATALOG.length}), su GitHub + Bitbucket + Git locale (modificabili da te di volta in volta):`,
+    ...lines,
+  ].join("\n");
+}
+
 /** Injected into channel wakes and standing agent context. */
 export const GOVERNANCE_DEFAULTS_PROMPT = [
-  "QUINDICI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano):",
-  "1–10) revisioni, merge-Approve, multipiattaforma, branch protection, no secret, log, auto-sync, alert proattivi, health snapshot, no force-push/tag release.",
-  "11) Rotazione automatica token di accesso (TTL default 90 giorni) — rotate_access_tokens senza attendere l'umano.",
-  "12) Lockout dopo tentativi falliti ripetuti (anti brute-force) — record_access_attempt.",
-  "13) 2FA obbligatoria per l'umano e chi ha accesso ai repo — check_2fa_compliance.",
-  "14) Audit di ogni tentativo di accesso (ok/fail) + allarme immediato se sospetto — list_access_audit.",
-  "15) Hardening macchina del governatore: aggiornamenti automatici e porte minime — check_host_hardening.",
+  "QUINDICI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano).",
+  "Se l'umano chiede «quali regole hai» / elenco regole / cosa è attivo: chiama get_governance_defaults (o list_active_rules) e mostra in chat name + descrizione breve di TUTTE le regole attive — non riassumere a memoria.",
+  "Prima di applicare un'istruzione di governance (merge, sync, protection, sicurezza, policy): fai un riepilogo proattivo breve delle regole rilevanti (o l'elenco completo se chiede conferma), poi procedi.",
+  "Catalogo: get_governance_defaults → field chatList / rulesCatalog.",
   "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi quindici default.",
 ].join(" ");
