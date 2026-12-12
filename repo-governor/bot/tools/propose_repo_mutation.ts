@@ -8,6 +8,7 @@ import {
   type MutationPlatform,
 } from "../lib/approval-registry.js";
 import { assertReadyForHumanMerge } from "../lib/review-pipeline.js";
+import { assertNoPlaintextSecrets } from "../lib/secret-guard.js";
 
 const payloadSchema = z.object({
   owner: z.string().min(1).max(100).optional(),
@@ -41,6 +42,13 @@ const payloadSchema = z.object({
     .max(100)
     .optional()
     .describe("Remote name for local_git_push (default origin)."),
+  branches: z
+    .array(z.string().min(1).max(200))
+    .max(20)
+    .optional()
+    .describe("Branches for set_branch_protection (default main+master)."),
+  requirePullRequest: z.boolean().optional(),
+  blockForcePushes: z.boolean().optional(),
 });
 
 export default defineTool({
@@ -69,6 +77,22 @@ export default defineTool({
   }),
   async execute(input, ctx) {
     const platform: MutationPlatform = input.platform ?? "github";
+    const secretCheck = assertNoPlaintextSecrets([
+      input.reason,
+      input.payload.title,
+      input.payload.body,
+      input.payload.head,
+      input.payload.base,
+      input.payload.branch,
+    ]);
+    if (!secretCheck.ok) {
+      return {
+        ok: false as const,
+        error: secretCheck.error,
+        hits: secretCheck.hits,
+        rule: "rule-5-no-plaintext-secrets",
+      };
+    }
     const owner =
       input.payload.owner ||
       (platform === "github"
@@ -97,18 +121,22 @@ export default defineTool({
     if (platform === "git") {
       if (
         input.kind !== "local_git_merge" &&
-        input.kind !== "local_git_push"
+        input.kind !== "local_git_push" &&
+        input.kind !== "set_branch_protection"
       ) {
         return {
           ok: false as const,
           error:
-            "platform=git only supports local_git_merge and local_git_push.",
+            "platform=git supports local_git_merge, local_git_push, set_branch_protection.",
         };
       }
-      if (!input.payload.localPath) {
+      if (
+        (input.kind === "local_git_merge" || input.kind === "local_git_push") &&
+        !input.payload.localPath
+      ) {
         return {
           ok: false as const,
-          error: "platform=git needs payload.localPath.",
+          error: "platform=git needs payload.localPath for merge/push.",
         };
       }
     }

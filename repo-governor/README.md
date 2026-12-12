@@ -18,14 +18,17 @@ le tre piattaforme.
 Il governatore **rispetta sempre** tetto e roster scelti dall’utente
 (nessuna / exact N / max N). Non supera mai un massimo dichiarato.
 
-### Regole default fisse (tutte le piattaforme)
+### Sei regole default fisse (tutte le piattaforme)
 
 Attive su **GitHub, Bitbucket, Git locale**; modificabili di volta in volta
 dall’utente. Dettaglio: `bot/instructions.md` + `get_governance_defaults`.
 
 1. Revisioni AI **0–5** (default **3**: Grok, Claude Opus, Codex)
-2. **Nessun merge** senza Approve umano — qualsiasi origine PR/branch
-3. Collaboratori/permessi solo dopo Approve (GitHub cablato; Bitbucket policy)
+2. **Nessun merge** senza Approve umano — qualsiasi origine (agenti + collaboratori)
+3. Copertura **multipiattaforma**
+4. Branch protection su **main** / **master**
+5. **Niente secret** in chiaro nei commit/propose
+6. **Log** governance salvato e leggibile (`list_governance_log`)
 
 ### Cancello umano (GitHub + Bitbucket + Git locale)
 

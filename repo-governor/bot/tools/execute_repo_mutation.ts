@@ -13,6 +13,8 @@ import {
   assertReadyForHumanMerge,
   markHumanMerged,
 } from "../lib/review-pipeline.js";
+import { appendGovernanceLog } from "../lib/governance-log.js";
+import { assertNoPlaintextSecrets } from "../lib/secret-guard.js";
 
 type Jsonish =
   | string
@@ -99,6 +101,32 @@ export default defineTool({
       approvedBy: String(approver),
     });
 
+    const secretCheck = assertNoPlaintextSecrets([
+      pending.reason,
+      pending.payload.title,
+      pending.payload.body,
+    ]);
+    if (!secretCheck.ok) {
+      await updateApproval(ctx.host.kv, pending.id, {
+        status: "pending",
+        note: secretCheck.error,
+      });
+      await appendGovernanceLog(ctx.host.kv, {
+        action: "blocked-plaintext-secret",
+        platform,
+        repos: [pending.fullName],
+        summary: secretCheck.error,
+        sessionId: ctx.session.id,
+        relatedApprovalId: pending.id,
+      });
+      return {
+        ok: false,
+        approvalId: pending.id,
+        platform,
+        error: secretCheck.error,
+      };
+    }
+
     if (pending.kind === "merge_pull_request") {
       const prNumber = pending.payload.number;
       if (prNumber === undefined) {
@@ -179,6 +207,15 @@ export default defineTool({
           platform,
         );
       }
+      await appendGovernanceLog(ctx.host.kv, {
+        action: `executed:${pending.kind}`,
+        platform,
+        repos: [pending.fullName],
+        summary: `Human ${approver} approved ${pending.kind} on ${platform}:${pending.fullName}.`,
+        sessionId: ctx.session.id,
+        relatedApprovalId: pending.id,
+        nextStep: null,
+      });
       return {
         ok: true,
         approvalId: pending.id,

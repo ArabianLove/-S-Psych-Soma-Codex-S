@@ -233,6 +233,42 @@ export async function runBitbucketMutation(
         error:
           "Bitbucket collaborator/permission changes are not wired yet (different API from GitHub). Policy still requires human Approve when available.",
       };
+    case "set_branch_protection": {
+      const branches =
+        payload.branches && payload.branches.length > 0
+          ? payload.branches
+          : ["main", "master"];
+      // Bitbucket Cloud branch restrictions — best-effort create.
+      const applied: Array<Record<string, unknown>> = [];
+      for (const branch of branches) {
+        const res = await bbFetch(`${base}/branch-restrictions`, {
+          method: "POST",
+          auth: auth.header,
+          body: JSON.stringify({
+            kind: "push",
+            pattern: branch,
+            users: [],
+            groups: [],
+          }),
+        });
+        if (!res.ok) {
+          applied.push({ branch, ok: false, error: res.error });
+        } else {
+          applied.push({ branch, ok: true, restriction: "push" });
+        }
+      }
+      const anyOk = applied.some((a) => a.ok === true);
+      if (!anyOk) {
+        return {
+          ok: false,
+          error: `Bitbucket branch restrictions failed for ${branches.join(", ")}. Policy still requires human Approve before touching main/master.`,
+        };
+      }
+      return {
+        ok: true,
+        detail: { platform: "bitbucket", branches: applied },
+      };
+    }
     case "local_git_merge":
     case "local_git_push":
       return {

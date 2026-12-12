@@ -157,6 +157,56 @@ export async function runRepoMutation(
           },
         };
       }
+      case "set_branch_protection": {
+        const branches =
+          payload.branches && payload.branches.length > 0
+            ? payload.branches
+            : ["main", "master"];
+        const requirePr = payload.requirePullRequest !== false;
+        const blockForce = payload.blockForcePushes !== false;
+        const applied: Array<Record<string, unknown>> = [];
+        for (const branch of branches) {
+          try {
+            await octokit.rest.repos.updateBranchProtection({
+              owner,
+              repo,
+              branch,
+              required_status_checks: null,
+              enforce_admins: true,
+              required_pull_request_reviews: requirePr
+                ? {
+                    dismiss_stale_reviews: true,
+                    require_code_owner_reviews: false,
+                    required_approving_review_count: 1,
+                  }
+                : null,
+              restrictions: null,
+              allow_force_pushes: !blockForce,
+              allow_deletions: false,
+            });
+            applied.push({
+              branch,
+              requirePullRequest: requirePr,
+              blockForcePushes: blockForce,
+              ok: true,
+            });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            applied.push({ branch, ok: false, error: message });
+          }
+        }
+        const anyOk = applied.some((a) => a.ok === true);
+        if (!anyOk) {
+          return {
+            ok: false,
+            error: `Branch protection failed for all of: ${branches.join(", ")}. ${JSON.stringify(applied)}`,
+          };
+        }
+        return {
+          ok: true,
+          detail: { platform: "github", branches: applied },
+        };
+      }
       case "local_git_merge":
       case "local_git_push":
         return {

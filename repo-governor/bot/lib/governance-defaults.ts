@@ -1,5 +1,5 @@
 /**
- * Permanent default governance rules — active on EVERY governed surface:
+ * Six permanent default governance rules — active on EVERY governed surface:
  * GitHub, Bitbucket Cloud, and local Git. The user may override or suspend
  * them turn-by-turn via explicit chat; until then these defaults always apply.
  */
@@ -8,9 +8,10 @@ export const GOVERNANCE_PLATFORMS = ["github", "bitbucket", "git"] as const;
 export type GovernancePlatform = (typeof GOVERNANCE_PLATFORMS)[number];
 
 export const GOVERNANCE_DEFAULT_RULES = {
-  /** Rule 1 — AI review roster (0–5). Same on every channel. */
+  /** Rule 1 — AI review roster (0–5). */
   reviews: {
-    id: "default-ai-reviews",
+    id: "rule-1-ai-reviews",
+    number: 1,
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     rangeMin: 0,
     rangeMax: 5,
@@ -20,14 +21,12 @@ export const GOVERNANCE_DEFAULT_RULES = {
     optionalExtras: ["rabbit", "codacy"] as const,
     claudeDefaultTier: "opus" as const,
     note:
-      "Default exact 3: Grok, Claude Opus, Codex. Range 0–5. Rabbit Code and Codacy only when the user opts in. User may set none / exact N / max N each turn — on GitHub, Bitbucket, and local Git reviewable changes.",
+      "Default exact 3: Grok, Claude Opus, Codex. Range 0–5. Rabbit/Codacy only when opted in. Overridable per turn.",
   },
-  /**
-   * Rule 2 — Absolute human merge gate for every change origin.
-   * Coding agents, human collaborators, external contributors — no exceptions.
-   */
+  /** Rule 2 — Absolute human merge Approve (any author). */
   humanMergeGate: {
-    id: "default-human-merge-approve",
+    id: "rule-2-human-merge-approve",
+    number: 2,
     absolute: true,
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     appliesToAuthors: [
@@ -38,33 +37,62 @@ export const GOVERNANCE_DEFAULT_RULES = {
     ] as const,
     github: "merge_pull_request via propose → Approve → execute",
     bitbucket: "merge_pull_request via propose → Approve → execute",
-    git: "local_git_merge / local_git_push via propose → Approve → execute (no silent git merge)",
+    git: "local_git_merge / local_git_push via propose → Approve → execute",
     note:
-      "No merge anywhere without explicit human Approve in the governor session — GitHub PR, Bitbucket PR, or local Git branch merge/push — regardless of who authored the change.",
+      "No merge anywhere without explicit human Approve — coding agents AND external/human collaborators. Author of the PR/branch is irrelevant.",
   },
-  /**
-   * Rule 3 — Collaborator / access changes require human Approve.
-   * GitHub: implemented. Bitbucket: policy active, API not wired yet.
-   * Local Git: no hosting collaborators; never invent access grants.
-   */
-  collaborators: {
-    id: "default-collaborator-approve",
+  /** Rule 3 — Multi-platform coverage (no surface left out by default). */
+  multiPlatform: {
+    id: "rule-3-multi-platform",
+    number: 3,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    platforms: GOVERNANCE_PLATFORMS,
+    note:
+      "All six rules apply on GitHub, Bitbucket, and local Git unless the user explicitly scopes or suspends them for a turn.",
+  },
+  /** Rule 4 — Branch protection on main and master. */
+  branchProtection: {
+    id: "rule-4-branch-protection",
+    number: 4,
     absolute: true,
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
-    github: "change_collaborator_permission behind Approve",
-    bitbucket:
-      "same policy; mutation not wired yet — refuse writes until implemented",
-    git: "no remote collaborator API; do not grant host access from local clones",
+    protectedBranches: ["main", "master"] as const,
+    github: "set_branch_protection behind Approve; default require PR + no force push",
+    bitbucket: "same policy; use branch restrictions when API available",
+    git: "never force-push or direct-merge to main/master without Approve",
     note:
-      "Any collaborator add/update/remove or permission change needs explicit human Approve. Never grant access silently.",
+      "main and master are protected by default on every governed repo. Changes only via Propose → Approve (or explicit user override).",
+  },
+  /** Rule 5 — Absolute ban on committing plaintext secrets. */
+  noPlaintextSecrets: {
+    id: "rule-5-no-plaintext-secrets",
+    number: 5,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    note:
+      "Never commit, push, or propose content that embeds API keys, tokens, private keys, or passwords in clear text. Use env/secret stores. Governor refuses mutations that look like secret leaks.",
+  },
+  /** Rule 6 — Human-readable governance action log. */
+  governanceLog: {
+    id: "rule-6-governance-log",
+    number: 6,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    writeTool: "record_governance_action",
+    readTool: "list_governance_log",
+    note:
+      "Every governance action is persisted and listable for the human. No silent writes without a log entry when the governor mutates or decides.",
   },
 } as const;
 
 /** Injected into channel wakes and standing agent context. */
 export const GOVERNANCE_DEFAULTS_PROMPT = [
-  "REGOLE DEFAULT FISSE (attive su TUTTE le piattaforme: GitHub, Bitbucket, Git locale; l'utente può modificarle o sospenderle di volta in volta):",
-  "1) Revisioni AI 0–5; se l'utente non dice nulla → exact 3: Grok, Claude Opus, Codex. Rabbit Code e Codacy solo se richiesti. Vale su ogni canale.",
-  "2) DIVIETO ASSOLUTO di merge senza Approve esplicito dell'utente. Vale ovunque (GitHub, Bitbucket, Git locale) e per OGNI origine: agenti codificatori, collaboratori umani, contributor esterni. Nessun merge/push di merge senza Approve.",
-  "3) Cambi ai collaboratori / permessi: solo dopo Approve umano (GitHub cablato; Bitbucket stessa policy quando disponibile; Git locale: niente grant di accesso silenti).",
-  "4) Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi default su tutti i repo.",
+  "SEI REGOLE DEFAULT FISSE (attive su GitHub + Bitbucket + Git locale; l'utente può modificarle o sospenderle di volta in volta):",
+  "1) Revisioni AI 0–5; silenzioso → exact 3: Grok, Claude Opus, Codex. Rabbit/Codacy solo se richiesti.",
+  "2) DIVIETO ASSOLUTO di merge senza Approve umano. Vale per OGNI origine: codificatori automatici E collaboratori/esterni umani. Nessun merge/push di merge senza Approve.",
+  "3) Copertura multipiattaforma: le regole valgono su GitHub, Bitbucket e Git locale.",
+  "4) Branch protection su main e master (niente force-push / merge diretto senza Approve).",
+  "5) Divieto assoluto di committare secret in chiaro (key/token/password).",
+  "6) Ogni azione di governance va nel log salvato e leggibile (`record_governance_action` / `list_governance_log`).",
+  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi sei default.",
 ].join(" ");

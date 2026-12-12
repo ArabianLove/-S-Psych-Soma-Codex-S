@@ -16,6 +16,11 @@ export const MUTATION_KINDS = [
   "local_git_merge",
   /** Local Git working copy — push (needs Approve; never silent). */
   "local_git_push",
+  /**
+   * Protect main/master (Rule 4). GitHub: branch protection API.
+   * Bitbucket/local: policy + best-effort restrictions.
+   */
+  "set_branch_protection",
 ] as const;
 
 export type MutationKind = (typeof MUTATION_KINDS)[number];
@@ -50,6 +55,15 @@ export type MutationPayload = {
   localPath?: string;
   /** Remote name for local_git_push (default origin). */
   remote?: string;
+  /**
+   * Branch names to protect (Rule 4). Default main+master when omitted
+   * for set_branch_protection.
+   */
+  branches?: string[];
+  /** Require a PR / pullrequest before merging into protected branch. */
+  requirePullRequest?: boolean;
+  /** Block force pushes to protected branches. */
+  blockForcePushes?: boolean;
 };
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "cancelled" | "executed";

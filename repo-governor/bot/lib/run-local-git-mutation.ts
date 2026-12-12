@@ -35,10 +35,33 @@ export async function runLocalGitMutation(
   kind: MutationKind,
   payload: MutationPayload,
 ): Promise<MutationResult> {
-  if (kind !== "local_git_merge" && kind !== "local_git_push") {
+  if (
+    kind !== "local_git_merge" &&
+    kind !== "local_git_push" &&
+    kind !== "set_branch_protection"
+  ) {
     return {
       ok: false,
       error: `Local Git runner does not handle ${kind}. Use platform github|bitbucket for hosted mutations.`,
+    };
+  }
+
+  if (kind === "set_branch_protection") {
+    const branches =
+      payload.branches && payload.branches.length > 0
+        ? payload.branches
+        : ["main", "master"];
+    // Local Git has no server-side protection API — record policy only.
+    return {
+      ok: true,
+      detail: {
+        platform: "git",
+        kind,
+        localPath: payload.localPath ?? null,
+        protectedBranches: branches,
+        policy:
+          "Local policy recorded: do not force-push or direct-merge these branches without human Approve. Hosted protection must be set on GitHub/Bitbucket remotes.",
+      },
     };
   }
 
