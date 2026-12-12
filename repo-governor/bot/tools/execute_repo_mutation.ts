@@ -3,6 +3,10 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { getApproval, updateApproval } from "../lib/approval-registry.js";
 import { runRepoMutation } from "../lib/run-mutation.js";
+import {
+  assertReadyForHumanMerge,
+  markHumanMerged,
+} from "../lib/review-pipeline.js";
 
 type Jsonish =
   | string
@@ -85,6 +89,29 @@ export default defineTool({
       approvedBy: String(approver),
     });
 
+    if (pending.kind === "merge_pull_request") {
+      const prNumber = pending.payload.number;
+      if (prNumber === undefined) {
+        return {
+          ok: false,
+          approvalId: pending.id,
+          error: "merge_pull_request payload missing number.",
+        };
+      }
+      const gate = await assertReadyForHumanMerge(
+        ctx.host.kv,
+        pending.fullName,
+        prNumber,
+      );
+      if (!gate.ok) {
+        await updateApproval(ctx.host.kv, pending.id, {
+          status: "pending",
+          note: gate.error,
+        });
+        return { ok: false, approvalId: pending.id, error: gate.error };
+      }
+    }
+
     try {
       const octokit = await ctx.host.github.getOctokit();
       const outcome = await runRepoMutation(
@@ -106,6 +133,16 @@ export default defineTool({
         result: detail as Record<string, unknown>,
         note: "Executed after human approval.",
       });
+      if (
+        pending.kind === "merge_pull_request" &&
+        pending.payload.number !== undefined
+      ) {
+        await markHumanMerged(
+          ctx.host.kv,
+          pending.fullName,
+          pending.payload.number,
+        );
+      }
       return {
         ok: true,
         approvalId: pending.id,

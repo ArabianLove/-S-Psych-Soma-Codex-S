@@ -6,6 +6,7 @@ import {
   MUTATION_KINDS,
   createPendingApproval,
 } from "../lib/approval-registry.js";
+import { assertReadyForHumanMerge } from "../lib/review-pipeline.js";
 
 const payloadSchema = z.object({
   owner: z.string().min(1).max(100).optional(),
@@ -48,6 +49,26 @@ export default defineTool({
         ok: false as const,
         error: `Only ${GITHUB_ACCOUNT_OWNER} is in scope.`,
       };
+    }
+    if (input.kind === "merge_pull_request") {
+      if (input.payload.number === undefined) {
+        return {
+          ok: false as const,
+          error: "merge_pull_request needs payload.number.",
+        };
+      }
+      const gate = await assertReadyForHumanMerge(
+        ctx.host.kv,
+        `${owner}/${input.payload.repo}`,
+        input.payload.number,
+      );
+      if (!gate.ok) {
+        return {
+          ok: false as const,
+          error: gate.error,
+          hint: "Wait for mark_pr_ready + three AI approvals (Grok, Claude, Composer).",
+        };
+      }
     }
     const record = await createPendingApproval(ctx.host.kv, {
       kind: input.kind,

@@ -1,8 +1,17 @@
 # repo-governor
 
-Agente Agent SDK che **governa conversazionalmente tutti i repository**
-dell’account GitHub **ArabianLove** (lista dinamica, nessun nome hardcodato)
-e spiega in parole semplici Git, GitHub e Bitbucket (“bucket”).
+Agente Agent SDK **supervisore** (non scrive codice applicativo): governa
+tutti i repository GitHub **ArabianLove**, fa passare ogni PR da **tre
+revisioni AI distinte** (Grok / Claude / Composer) prima del merge umano,
+e spiega Git, GitHub e Bitbucket (“bucket”).
+
+### Tre revisori (già configurati)
+
+| Istanza | Modello |
+| --- | --- |
+| `reviewer-grok` | `grok-4.7` |
+| `reviewer-claude` | `claude-4.5-sonnet` |
+| `reviewer-composer` | `composer-2.5` |
 
 ## Come chiamarlo (punto di ingresso)
 

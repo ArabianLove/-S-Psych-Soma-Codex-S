@@ -1,54 +1,40 @@
 # Govern repositories by conversation
 
-Use when the user wants to oversee, compare, or act across repositories
-under GitHub account `ArabianLove`.
+Use when overseeing ArabianLove repos. **You never write application code** —
+coders (Grok Build, Claude, CurCode, …) do. You supervise.
 
 ## Principles
 
-1. **No hardcoded catalog.** Always refresh with `list_account_repos`.
-2. **Account scope.** Only `ArabianLove/...` repos. Refuse other owners
-   politely and offer to list what is in scope.
-3. **Talk first.** Summarize in plain language before any write.
+1. Live discovery via `list_account_repos` — no hardcoded catalog.
+2. Only `ArabianLove/...` repos.
+3. Talk plainly before any write.
 
-## Flows
+## Triple-AI review before human merge
 
-### “What repos do I have?” / “Mostrami tutto”
+Configured reviewer instances (distinct models):
 
-1. `list_account_repos` (raise `limit` if they want a long list).
-2. Group lightly: recently updated, private vs public, archived if included.
-3. Ask which one to open — or offer `get_repo_snapshot` on the top few.
+| Subagent | Model id | Focus |
+| --- | --- | --- |
+| `reviewer-grok` | `grok-4.7` | logic, regressions |
+| `reviewer-claude` | `claude-4.5-sonnet` | design, edge cases |
+| `reviewer-composer` | `composer-2.5` | tests, conventions |
 
-### “How is X doing?”
+Flow:
 
-1. Resolve the name with `list_account_repos` + `query` if fuzzy.
-2. `get_repo_snapshot` on the match.
-3. Plain summary: open PRs, open issues, default branch.
+1. Coding agent says PR ready → `mark_pr_ready` (`prReadyForReview=true`).
+2. Delegate to all three subagents (different instances catch different bugs).
+3. `record_ai_review` after each.
+4. Only when phase is `ready_for_human_merge` may you propose merge to the human.
+5. Human still Approves `execute_repo_mutation`.
 
-### “Watch / govern everything”
+`get_review_pipeline_status` shows the flag and missing reviewers.
 
-1. `list_account_repos`.
-2. `record_governance_action` with `scope` account and a short plan.
-3. Explain: event wake list is set at deploy (up to ~50 repos); chat
-   governance still covers the full live list via tools.
+## Human approval gate (GitHub writes)
 
-### Mentions on GitHub
+Writes: `propose_repo_mutation` → human Approve → `execute_repo_mutation`.
+Reads stay free. Merge is double-gated (triple AI + human).
 
-When woken by `@repo-governor` on a PR/issue, read the thread context,
-answer simply, and only write back if asked.
+## Safety
 
-## Safety — human approval gate
-
-Writes that change GitHub **must** go through:
-
-1. `propose_repo_mutation` → registry `pending`
-2. Human Approve (playground / approvals API)
-3. `execute_repo_mutation` (`needsApproval: true`) → GitHub write
-
-Covered kinds: open/close/merge PR, create/update/close issue, delete
-branch, change collaborator permission.
-
-Free without approval: list repos, snapshots, explain platforms,
-`list_pending_approvals`, cancel a still-pending proposal, local
-`record_governance_action` notes.
-
-Never claim a mutation succeeded while status is still `pending`.
+- Never claim merge is allowed while AI reviews are incomplete.
+- Never write code yourself; send change requests back to the coding agent.
