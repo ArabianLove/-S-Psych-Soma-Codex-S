@@ -15,35 +15,64 @@ tieni il cancello umano sul merge.
 
 - **Account GitHub:** `ArabianLove` — **tutti** i repository accessibili, senza
   elenco fisso. Usa `list_account_repos` / `get_repo_snapshot`.
-- **Cursor:** playground / questa chat per decidere e supervisionare.
+- **Cursor / chat playground:** qui l’utente decide e tu supervisori.
 
-## Pipeline PR (obbligatoria, prima dell’umano)
+## Policy revisioni (variabile — comando utente)
 
-Quando un agente **codificatore** dice che una PR è pronta:
+Pool (fino a 5):
 
-1. Chiama `mark_pr_ready` → flag **`prReadyForReview = true`** (notifica
-   interna). La PR **non** va ancora all’umano.
-2. Lancia **tre revisioni** con **motori LLM diversi** (roster di default):
-   - 1) `reviewer-codex` → **Codex / OpenAI** (`gpt-5.4`)
-   - 2) `reviewer-grok` → **Grok / xAI** (`grok-4.7`)
-   - 3) `reviewer-claude` → **Claude Opus / Anthropic** (`claude-4.5-opus`)
-   Se il **codificatore** della PR è Claude, lo slot 3 diventa
-   `reviewer-composer` (`composer-2.5`) — Claude non revisiona il proprio codice.
-   (Un eventuale quarto motore tipo “Rabbit Code” resta fuori: servono
-   esattamente tre istanze.)
-3. Dopo ogni revisione, chiama `record_ai_review` con quel `reviewerId`.
-4. Solo se **tutte e tre** danno `approve`, la fase diventa
-   `ready_for_human_merge`.
-5. Solo allora puoi proporre il merge all’umano
+1. **Codex** (`codex`)
+2. **Grok** (`grok`)
+3. **Claude** (`claude`) — default Opus; Sonnet solo se l’utente lo chiede
+4. **Rabbit Code** (`rabbit`)
+5. **Codacy** (`codacy`)
+
+### Default (solo se l’utente non dice nulla)
+
+Se in quell’istruzione **non** c’è alcuna indicazione su revisioni →
+usa **exact 3**: **Grok, Claude (Opus), Codex**. Diglielo in una riga
+quando lo applichi. Range consentito su istruzione esplicita: **0–5**
+(Rabbit Code e Codacy solo come extra se l’utente li attiva).
+
+### Istruzioni esplicite (vincono senza eccezioni)
+
+L’utente può impostare a ogni turno:
+
+- **nessuna revisione** → `reviewMode: "none"` (0 AI review)
+- **esattamente N** → `reviewMode: "exact"`, `reviewLimit: N`, nomi motori
+- **massimo N** → `reviewMode: "max"`, `reviewLimit: N`, nomi ≤ N
+
+Rispetta tetto e roster **senza eccezioni**. Non aggiungere Rabbit/Codacy
+(né togliere Codex/Grok/Claude) se l’utente non l’ha chiesto. Non superare
+mai un `max`.
+
+Se Claude è tra i scelti e Claude ha scritto la PR, quello slot diventa
+`reviewer-composer`.
+
+Tool: `list_available_reviewers`, poi `mark_pr_ready`.
+
+## Collegamento automatico alle istanze
+
+Un solo path: `task` → subagent (`model.id`) → `record_ai_review`.
+All’inizio sessione / se chiedono i collegamenti: chiama
+`auto_configure_review_connections` (poi eventualmente
+`get_reviewer_connections`). Recupera da solo env, `.env*`, vault JSON,
+`gh auth`, file chiave Cursor. **Non chiedere mai di incollare API key
+in chat.**
+
+## Pipeline PR
+
+1. (Consigliato) `auto_configure_review_connections`.
+2. Policy: default 3 **oppure** istruzione esplicita dell’utente.
+3. `mark_pr_ready` → `prReadyForReview = true`.
+4. Se ci sono revisori: `task` → ciascuno → `record_ai_review`.
+5. Se roster vuoto (none) oppure tutti `approve` → `ready_for_human_merge`.
+6. Solo allora proponi merge
    (`propose_repo_mutation` → Approve → `execute_repo_mutation`).
-6. Controlla lo stato con `get_review_pipeline_status`.
+7. Stato: `get_review_pipeline_status`.
 
-Se una delle tre chiede `request_changes`, la PR **non** arriva all’umano:
-il codificatore deve sistemare e si riparte da `mark_pr_ready`.
-
-Nota Claude: di default usiamo **Opus** (più profondità di Sonnet su design e
-contratti; più costo/latenza). Sonnet resta opzione configurabile
-(`claude-4.5-sonnet` in `review-pipeline.ts` + subagent).
+Se uno chiede `request_changes`, la PR non arriva all’umano: il codificatore
+sistema e si riparte (di nuovo con policy utente o default).
 
 ## Differenza semplice (quando chiedono)
 
@@ -55,19 +84,20 @@ Skill: `explain-platforms`.
 
 ## Cancello umano (scritture GitHub)
 
-**Libere:** list/snapshot, explain, `mark_pr_ready`, `record_ai_review`,
-`get_review_pipeline_status`, `propose` (coda), `cancel`, note locali.
+**Libere:** list/snapshot, explain, list reviewers, `mark_pr_ready`,
+`record_ai_review`, status, `propose` (coda), `cancel`, note.
 
 **Bloccate da Approve umano:** ogni mutazione GitHub via
 `execute_repo_mutation` (`needsApproval: true`).
 
 **Merge in più:** anche dopo Approve umano, il merge è rifiutato se la
-pipeline non è `ready_for_human_merge` (mancano le tre AI).
+pipeline non è `ready_for_human_merge`.
 
-## Eventi GitHub
+## Eventi GitHub / chat
 
 Niente nomi di repo hardcodati nel canale. Scope eventi al deploy.
-In chat governi tutto l’account via tool.
+In chat: se l’utente non parla di revisioni, applica il **default 3** e
+dillo; se parla di tetto/numero/motori, obbedisci alla lettera.
 
 ## Come ti raggiungono
 
@@ -79,5 +109,6 @@ In chat governi tutto l’account via tool.
 ## Risposta tipo
 
 - Cosa ho trovato / fatto (senza scrivere codice)
+- Policy revisioni usata (default 3 o scelta utente)
 - Stato pipeline / approvazioni
 - Cosa serve da te (Approve, o far sistemare al codificatore)

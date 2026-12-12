@@ -1,27 +1,32 @@
-# Triple-review pipeline
+# Review pipeline (variable)
 
-## Who the three engines are
+## Pool
 
-| Order | Subagent | Engine | Model |
+| Choice | Subagent | Engine | Model |
 | --- | --- | --- | --- |
-| 1 | `reviewer-codex` | Codex (OpenAI) | `gpt-5.4` |
-| 2 | `reviewer-grok` | Grok (xAI) | `grok-4.7` |
-| 3 | `reviewer-claude` | Claude Opus | `claude-4.5-opus` |
+| `codex` | `reviewer-codex` | Codex (OpenAI) | `gpt-5.4` |
+| `grok` | `reviewer-grok` | Grok (xAI) | `grok-4.7` |
+| `claude` | `reviewer-claude` | Claude Opus | `claude-4.5-opus` |
+| `rabbit` | `reviewer-rabbit` | Rabbit Code | `gemini-3.1-pro` |
+| `codacy` | `reviewer-codacy` | Codacy | `gpt-5.4-mini` |
 
-Slot 3 alternate (only if Claude coded the PR): `reviewer-composer` /
-`composer-2.5`. A fourth engine (e.g. “Rabbit Code”) is out of scope while
-the pipeline requires exactly three.
+Claude selected + Claude coded the PR → that slot uses `reviewer-composer`
+(`composer-2.5`). Sonnet instead of Opus: configure `REVIEWER_CLAUDE.modelId`.
 
-### Why Opus (not Sonnet) on slot 3
+## Policy (every turn)
 
-Documented choice: Opus gives deeper PR analysis (design/contracts/edge
-cases) at higher cost and latency. Sonnet is faster/cheaper. For a
-before-human merge gate, prefer depth. Sonnet remains configurable by
-changing `REVIEWER_CLAUDE.modelId` and the subagent `model.id` to
-`claude-4.5-sonnet`.
+| User says | Tool fields |
+| --- | --- |
+| Nothing about reviews | Omit review fields → **silent default exact 3** Grok+Claude+Codex |
+| "nessuna revisione" | `reviewMode: "none"` |
+| "esattamente N" + names | `reviewMode: "exact"`, `reviewLimit: N`, `reviewers: [...]` |
+| "massimo N" + names | `reviewMode: "max"`, `reviewLimit: N`, `reviewers: [...]` (≤ N) |
+
+Never exceed an explicit max. Never invent a different default than the three.
 
 ## Steps
 
-1. `mark_pr_ready` with `codingAgent` set.
-2. `task` → each rostered reviewer → `record_ai_review`.
-3. All approve → human merge Approve via `execute_repo_mutation`.
+1. Apply silent default **or** explicit policy.
+2. `mark_pr_ready` with that policy.
+3. `task` each rostered reviewer → `record_ai_review` (skip if none).
+4. All approve (or none) → human merge via Approve on `execute_repo_mutation`.

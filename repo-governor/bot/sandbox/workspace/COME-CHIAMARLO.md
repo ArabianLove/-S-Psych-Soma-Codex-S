@@ -6,8 +6,11 @@
 3. **Deploy Cursor** — apri il link playground del deployment.
 4. **GitHub** — commenta `@repo-governor` su una PR o issue (repo in watch).
 
-Esempi di frasi: «Elenca i miei repo», «Cos’è Git rispetto a GitHub?»,
-«Come sta Copy-and-the-code?», «Fa’ un riepilogo di tutto l’account».
+Esempi: «Elenca i miei repo», «Cos’è Git rispetto a GitHub?»,
+«Come sta Copy-and-the-code?», «PR pronta, massimo 2: Grok e Codex»,
+«Nessuna revisione AI su questa», «Usa anche Rabbit Code e Codacy».
 
-**Scritture su GitHub:** l’agente propone → tu Approvi nel playground
-(o via API approvals) → solo allora esegue. Senza Approve non cambia niente.
+**Revisioni:** se non dici nulla → default **3** (Grok, Claude Opus, Codex).
+Puoi scendere a **0** o salire a **5**; Rabbit/Codacy solo se li nomini.
+
+**Scritture su GitHub:** propone → tu Approvi nel playground → esegue.

@@ -3,6 +3,7 @@ import {
   githubChannel,
 } from "@grok/agent-sdk/channels/github";
 import { GITHUB_ACCOUNT_OWNER } from "../lib/github-account.js";
+import { REVIEWER_SELECTION_PROMPT } from "../lib/review-pipeline.js";
 
 /**
  * GitHub wake channel for the whole ArabianLove account.
@@ -10,12 +11,13 @@ import { GITHUB_ACCOUNT_OWNER } from "../lib/github-account.js";
  * No repository names are hardcoded here. Event watch scope comes from
  * deploy / serve (`repositories` / `--cursor-events-repo`). Conversational
  * governance discovers every accessible repo at call time via tools.
+ *
+ * Chat/playground behavior for review policy lives in instructions.md;
+ * wakes inject the same reminder so GitHub turns match chat rules.
  */
 export default githubChannel({
   botName: "repo-governor",
-  // Dynamic scope: deploy passes the current ArabianLove repo list.
   cursorAccount: true,
-  // Issue wakes are intentional one-shots (not PR session membership).
   continuation: "github.none/v2",
 
   onPullRequest: (ctx, pr) => {
@@ -32,7 +34,11 @@ export default githubChannel({
     ) {
       return null;
     }
-    return { auth: defaultGitHubAuth(ctx) };
+    return {
+      auth: defaultGitHubAuth(ctx),
+      context: [REVIEWER_SELECTION_PROMPT],
+      title: `PR #${pr.number} ${ctx.repository.owner}/${ctx.repository.name}`,
+    };
   },
 
   onIssue: (ctx, issue) => {
@@ -42,7 +48,10 @@ export default githubChannel({
     if (issue.action !== "opened" && issue.action !== "reopened") {
       return null;
     }
-    return { auth: defaultGitHubAuth(ctx) };
+    return {
+      auth: defaultGitHubAuth(ctx),
+      context: [REVIEWER_SELECTION_PROMPT],
+    };
   },
 
   onComment: (ctx, comment) => {
@@ -56,6 +65,10 @@ export default githubChannel({
     ) {
       return null;
     }
-    return { auth: defaultGitHubAuth(ctx), admission: "coalesce" };
+    return {
+      auth: defaultGitHubAuth(ctx),
+      admission: "coalesce" as const,
+      context: [REVIEWER_SELECTION_PROMPT],
+    };
   },
 });

@@ -23,6 +23,10 @@ Coding agent for this checkout: [`CurCode/`](CurCode/) (Agent SDK).
 Server setup / maintenance agent (LLM locali, Hetzner o hardware, Drive):
 [`server-config/`](server-config/) (Agent SDK).
 
+Repo governance supervisor (all ArabianLove repos, human Approve gate,
+variable AI reviews 0–5, default Grok+Claude Opus+Codex):
+[`repo-governor/`](repo-governor/) (Agent SDK).
+
 ---
 
 ## Why this exists

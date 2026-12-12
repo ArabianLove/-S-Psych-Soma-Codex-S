@@ -9,36 +9,33 @@ coders (Grok Build, Claude, CurCode, Codex, …) do. You supervise.
 2. Only `ArabianLove/...` repos.
 3. Talk plainly before any write.
 
-## Triple-AI review before human merge
+## Review policy
 
-Default roster — **three different LLM engines**:
+**Silent default (user said nothing):** exact **3** — Grok, Claude Opus, Codex.
 
-| Slot | Subagent | Engine | Model id |
-| --- | --- | --- | --- |
-| 1 | `reviewer-codex` | Codex (OpenAI) | `gpt-5.4` |
-| 2 | `reviewer-grok` | Grok (xAI) | `grok-4.7` |
-| 3 | `reviewer-claude` | Claude Opus (Anthropic) | `claude-4.5-opus` |
+**User can change every time:**
+- **0** (`none`) — no AI reviews
+- **exact N** or **max N** up to **5**
+- Optional extras: Rabbit Code, Codacy (only when named)
 
-If `codingAgent` looks like Claude, slot 3 becomes `reviewer-composer`
-(`composer-2.5`) so Claude does not review their own PR.
-
-Independence: separate subagent dirs, distinct `modelId` + `engine`,
-`resolveReviewers()` refuses duplicate engines.
+Claude Opus is the Claude default; Sonnet only if the user asks.
+If Claude coded the PR and Claude is selected → Composer for that slot.
 
 Flow:
 
-1. `mark_pr_ready` (`prReadyForReview=true`) — pass `codingAgent`.
-2. Delegate to the three rostered subagents.
-3. `record_ai_review` after each.
+1. Apply default 3 **or** explicit user policy.
+2. `mark_pr_ready` with that policy.
+3. Delegate rostered subagents → `record_ai_review` (skip if none).
 4. Only `ready_for_human_merge` → propose merge to the human.
 5. Human still Approves `execute_repo_mutation`.
 
 ## Human approval gate
 
 Writes: propose → human Approve → execute. Merge is double-gated
-(triple AI + human).
+(AI roster under user policy + human).
 
 ## Safety
 
-- Never send the PR to the human before three AI approvals.
+- Never exceed an explicit max; never ignore “nessuna revisione”.
+- Never invent Rabbit/Codacy unless the user asked.
 - Never write the fix yourself.

@@ -62,10 +62,63 @@ function belongsToAccount(raw: RawRepo, owner: string): boolean {
   return (login ?? "").toLowerCase() === owner.toLowerCase();
 }
 
+function mergeRawRepos(...batches: RawRepo[][]): RawRepo[] {
+  const byFullName = new Map<string, RawRepo>();
+  for (const batch of batches) {
+    for (const item of batch) {
+      const key = (item.full_name ?? "").toLowerCase();
+      if (!key) {
+        continue;
+      }
+      // Prefer the later batch when both exist (auth listing often richer).
+      byFullName.set(key, item);
+    }
+  }
+  return [...byFullName.values()];
+}
+
+function sortByUpdatedDesc(a: ListedRepo, b: ListedRepo): number {
+  const at = a.updatedAt ?? "";
+  const bt = b.updatedAt ?? "";
+  return bt.localeCompare(at);
+}
+
+async function fetchOwnerRepos(
+  octokit: Octokit,
+  owner: string,
+): Promise<RawRepo[]> {
+  return (await octokit.paginate(octokit.rest.repos.listForUser, {
+    username: owner,
+    type: "all",
+    per_page: 100,
+    sort: "updated",
+    direction: "desc",
+  })) as RawRepo[];
+}
+
+async function fetchAuthenticatedRepos(
+  octokit: Octokit,
+): Promise<RawRepo[] | null> {
+  try {
+    return (await octokit.paginate(
+      octokit.rest.repos.listForAuthenticatedUser,
+      {
+        affiliation: "owner,collaborator,organization_member",
+        per_page: 100,
+        sort: "updated",
+        direction: "desc",
+      },
+    )) as RawRepo[];
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Discover every repository visible under the governed GitHub account.
- * Prefers the authenticated listing (includes private repos), then falls
- * back to the public user listing.
+ * Always merges the public/owner listing with the authenticated listing
+ * (when available) so private repos and public owner repos both appear.
+ * `totalMatched` is the full filter match count; `repos` is one page.
  */
 export async function listAccountRepos(
   octokit: Octokit,
@@ -75,33 +128,31 @@ export async function listAccountRepos(
     includeForks?: boolean;
     query?: string;
     limit?: number;
+    offset?: number;
   },
-): Promise<{ owner: string; totalMatched: number; repos: ListedRepo[] }> {
+): Promise<{
+  owner: string;
+  totalMatched: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+  repos: ListedRepo[];
+}> {
   const owner = options?.owner ?? GITHUB_ACCOUNT_OWNER;
   const includeArchived = options?.includeArchived ?? false;
   const includeForks = options?.includeForks ?? true;
   const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+  const offset = Math.max(options?.offset ?? 0, 0);
   const query = (options?.query ?? "").trim().toLowerCase();
 
-  let raw: RawRepo[] = [];
-  try {
-    raw = (await octokit.paginate(octokit.rest.repos.listForAuthenticatedUser, {
-      affiliation: "owner,collaborator,organization_member",
-      per_page: 100,
-      sort: "updated",
-      direction: "desc",
-    })) as RawRepo[];
-  } catch {
-    raw = (await octokit.paginate(octokit.rest.repos.listForUser, {
-      username: owner,
-      type: "all",
-      per_page: 100,
-      sort: "updated",
-      direction: "desc",
-    })) as RawRepo[];
-  }
+  const [authRaw, ownerRaw] = await Promise.all([
+    fetchAuthenticatedRepos(octokit),
+    fetchOwnerRepos(octokit, owner),
+  ]);
+  const raw = mergeRawRepos(ownerRaw, authRaw ?? []);
 
-  const repos: ListedRepo[] = [];
+  const matched: ListedRepo[] = [];
   for (const item of raw) {
     if (!belongsToAccount(item, owner)) {
       continue;
@@ -123,13 +174,24 @@ export async function listAccountRepos(
     ) {
       continue;
     }
-    repos.push(normalized);
-    if (repos.length >= limit) {
-      break;
-    }
+    matched.push(normalized);
   }
 
-  return { owner, totalMatched: repos.length, repos };
+  matched.sort(sortByUpdatedDesc);
+  const totalMatched = matched.length;
+  const repos = matched.slice(offset, offset + limit);
+  const nextOffset = offset + repos.length;
+  const hasMore = nextOffset < totalMatched;
+
+  return {
+    owner,
+    totalMatched,
+    offset,
+    limit,
+    hasMore,
+    nextOffset: hasMore ? nextOffset : null,
+    repos,
+  };
 }
 
 export function parseOwnerRepo(
@@ -170,6 +232,10 @@ export type RepoSnapshotOk = {
 
 export type RepoSnapshotErr = { ok: false; error: string };
 
+const SNAPSHOT_ISSUE_LIMIT = 20;
+const SNAPSHOT_PR_LIMIT = 20;
+const SNAPSHOT_BRANCH_LIMIT = 20;
+
 export async function getRepoSnapshot(
   octokit: Octokit,
   fullName: string,
@@ -194,28 +260,31 @@ export async function getRepoSnapshot(
       repo: parsed.repo,
     });
 
-    const [pulls, issues, branches] = await Promise.all([
+    const [pulls, issuePages, branches] = await Promise.all([
       octokit.rest.pulls.list({
         owner: parsed.owner,
         repo: parsed.repo,
         state: "open",
-        per_page: 20,
+        per_page: SNAPSHOT_PR_LIMIT,
       }),
-      octokit.rest.issues.listForRepo({
+      // issues.listForRepo mixes PRs + issues; paginate then filter PRs out
+      // so the first page of pure PRs cannot empty openIssues.
+      octokit.paginate(octokit.rest.issues.listForRepo, {
         owner: parsed.owner,
         repo: parsed.repo,
         state: "open",
-        per_page: 20,
+        per_page: 100,
       }),
       octokit.rest.repos.listBranches({
         owner: parsed.owner,
         repo: parsed.repo,
-        per_page: 20,
+        per_page: SNAPSHOT_BRANCH_LIMIT,
       }),
     ]);
 
-    const openIssues = issues.data
+    const openIssues = issuePages
       .filter((issue) => !issue.pull_request)
+      .slice(0, SNAPSHOT_ISSUE_LIMIT)
       .map((issue) => ({
         number: issue.number,
         title: issue.title,

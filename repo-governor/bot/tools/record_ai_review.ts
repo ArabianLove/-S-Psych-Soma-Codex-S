@@ -9,10 +9,12 @@ import {
 
 export default defineTool({
   description: prompt`
-    Record one AI reviewer verdict for the triple-review pipeline.
-    Call once per reviewer after delegating to reviewer-grok,
-    reviewer-claude, or reviewer-composer. When all three approve,
-    phase becomes ready_for_human_merge.
+    Record one AI reviewer verdict for the review pipeline.
+    Call once per rostered reviewer after delegating. Valid ids depend
+    on the user's policy (default three, or their exact/max selection,
+    including optional rabbit/codacy when chosen). When every rostered
+    reviewer approves — or the policy was none — phase is
+    ready_for_human_merge.
   `,
   effect: "idempotent",
   inputSchema: z.object({
@@ -23,6 +25,8 @@ export default defineTool({
       "reviewer-grok",
       "reviewer-claude",
       "reviewer-composer",
+      "reviewer-rabbit",
+      "reviewer-codacy",
     ]),
     verdict: z.enum(["approve", "request_changes", "comment"]),
     summary: z.string().min(1).max(2000),
@@ -50,6 +54,7 @@ export default defineTool({
         phase: record.phase,
         prReadyForReview: record.prReadyForReview,
         readyForHumanMerge: record.phase === "ready_for_human_merge",
+        reviewPolicy: record.reviewPolicy,
         missingReviewers: missingReviewers(record),
         reviews: record.reviews.map((r) => ({
           reviewerId: r.reviewerId,

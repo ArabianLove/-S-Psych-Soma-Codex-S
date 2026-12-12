@@ -9,9 +9,10 @@ import {
 
 export default defineTool({
   description: prompt`
-    Read the triple-AI review pipeline status for one PR, or list recent
-    pipelines. Shows prReadyForReview flag, phase, roster (Codex / Grok /
-    Claude or Composer substitute), and missing approvals.
+    Read the review pipeline status for one PR, or list recent pipelines.
+    Shows prReadyForReview, phase, user reviewPolicy, selected roster
+    (default Grok/Claude/Codex, or user-chosen 0–5 including optional
+    Rabbit Code / Codacy), and missing approvals.
   `,
   effect: "read",
   inputSchema: z.object({
@@ -42,6 +43,8 @@ export default defineTool({
           prReadyForReview: record.prReadyForReview,
           readyNotifiedAt: record.readyNotifiedAt,
           codingAgent: record.codingAgent,
+          reviewPolicy: record.reviewPolicy,
+          selectedChoices: record.selectedChoices,
           reviewers: record.reviewers,
           reviews: record.reviews,
           missingReviewers: missingReviewers(record),
@@ -59,6 +62,8 @@ export default defineTool({
         prNumber: p.prNumber,
         phase: p.phase,
         prReadyForReview: p.prReadyForReview,
+        reviewPolicy: p.reviewPolicy,
+        selectedChoices: p.selectedChoices,
         missingReviewers: missingReviewers(p),
       })),
     };
