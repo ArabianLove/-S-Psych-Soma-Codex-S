@@ -5,6 +5,7 @@ import { GITHUB_ACCOUNT_OWNER } from "../lib/github-account.js";
 import {
   MUTATION_KINDS,
   createPendingApproval,
+  type MutationPlatform,
 } from "../lib/approval-registry.js";
 import { assertReadyForHumanMerge } from "../lib/review-pipeline.js";
 
@@ -22,18 +23,31 @@ const payloadSchema = z.object({
     .enum(["pull", "triage", "push", "maintain", "admin"])
     .optional(),
   remove: z.boolean().optional(),
+  mergeStrategy: z
+    .enum(["merge_commit", "squash", "fast_forward"])
+    .optional()
+    .describe("Bitbucket merge strategy (ignored on GitHub)."),
+  closeSourceBranch: z
+    .boolean()
+    .optional()
+    .describe("Bitbucket: close source branch after merge/open."),
 });
 
 export default defineTool({
   description: prompt`
-    Queue a GitHub write (open/close/merge PR, create/update/close issue,
-    delete branch, change collaborator permission) into the human-approval
-    registry. Does NOT change GitHub. After this, call
+    Queue a GitHub or Bitbucket write (open/close/merge PR, and on GitHub
+    also issues / branch delete / collaborator permission) into the
+    human-approval registry. Does NOT mutate the host. After this, call
     execute_repo_mutation with the returned id so a human must Approve
     before anything runs. Read-only tools never need this.
+    Set platform=bitbucket for Bitbucket Cloud (owner = workspace).
   `,
   effect: "idempotent",
   inputSchema: z.object({
+    platform: z
+      .enum(["github", "bitbucket"])
+      .optional()
+      .describe("Defaults to github. Use bitbucket for Bitbucket Cloud PRs."),
     kind: z.enum(MUTATION_KINDS),
     reason: z
       .string()
@@ -43,11 +57,26 @@ export default defineTool({
     payload: payloadSchema,
   }),
   async execute(input, ctx) {
-    const owner = input.payload.owner || GITHUB_ACCOUNT_OWNER;
-    if (owner.toLowerCase() !== GITHUB_ACCOUNT_OWNER.toLowerCase()) {
+    const platform: MutationPlatform = input.platform ?? "github";
+    const owner =
+      input.payload.owner ||
+      (platform === "github" ? GITHUB_ACCOUNT_OWNER : "");
+    if (!owner) {
       return {
         ok: false as const,
-        error: `Only ${GITHUB_ACCOUNT_OWNER} is in scope.`,
+        error:
+          platform === "bitbucket"
+            ? "Bitbucket mutations need payload.owner (workspace slug)."
+            : `Only ${GITHUB_ACCOUNT_OWNER} is in scope.`,
+      };
+    }
+    if (
+      platform === "github" &&
+      owner.toLowerCase() !== GITHUB_ACCOUNT_OWNER.toLowerCase()
+    ) {
+      return {
+        ok: false as const,
+        error: `Only ${GITHUB_ACCOUNT_OWNER} is in scope for GitHub writes.`,
       };
     }
     if (input.kind === "merge_pull_request") {
@@ -61,17 +90,19 @@ export default defineTool({
         ctx.host.kv,
         `${owner}/${input.payload.repo}`,
         input.payload.number,
+        platform,
       );
       if (!gate.ok) {
         return {
           ok: false as const,
           error: gate.error,
-          hint: "Wait for mark_pr_ready + three AI approvals (Codex, Grok, Claude/Composer).",
+          hint: "Wait for mark_pr_ready + rostered AI approvals (or none policy), then propose merge.",
         };
       }
     }
     const record = await createPendingApproval(ctx.host.kv, {
       kind: input.kind,
+      platform,
       reason: input.reason,
       sessionId: ctx.session.id,
       payload: { ...input.payload, owner },
@@ -80,6 +111,7 @@ export default defineTool({
       ok: true as const,
       status: "pending" as const,
       approvalId: record.id,
+      platform: record.platform,
       kind: record.kind,
       fullName: record.fullName,
       reason: record.reason,

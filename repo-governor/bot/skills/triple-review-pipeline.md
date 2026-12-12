@@ -24,9 +24,21 @@ Claude selected + Claude coded the PR → that slot uses `reviewer-composer`
 
 Never exceed an explicit max. Never invent a different default than the three.
 
+## Platforms
+
+| Platform | `platform` arg | Notes |
+| --- | --- | --- |
+| GitHub | `github` (default) | Full PR + issue + collaborator mutations |
+| Bitbucket | `bitbucket` | PR open/close/merge + delete_branch; same AI roster + human gate |
+| Local Git | — | No PR merge gate (discovery only) |
+
+Always pass the same `platform` to `mark_pr_ready`, `record_ai_review`,
+`get_review_pipeline_status`, and `propose_repo_mutation`.
+
 ## Steps
 
 1. Apply silent default **or** explicit policy.
-2. `mark_pr_ready` with that policy.
+2. `mark_pr_ready` with that policy + `platform`.
 3. `task` each rostered reviewer → `record_ai_review` (skip if none).
-4. All approve (or none) → human merge via Approve on `execute_repo_mutation`.
+4. All approve (or none) → human merge via Approve on `execute_repo_mutation`
+   (`propose_repo_mutation` with matching `platform`).

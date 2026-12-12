@@ -6,12 +6,14 @@ import {
   DEFAULT_REVIEW_CHOICES,
   listAvailableReviewers,
   markPrReadyForReview,
+  type ScmPlatform,
 } from "../lib/review-pipeline.js";
 
 export default defineTool({
   description: prompt`
-    Flag that a coding agent marked a PR ready for review.
-    Review policy:
+    Flag that a coding agent marked a PR ready for review on GitHub or
+    Bitbucket. Pass platform=bitbucket for Bitbucket Cloud (fullName =
+    workspace/repo). Review policy:
     - If the user gave an explicit policy (none / exact N / max N) and/or
       named engines, pass reviewMode, reviewLimit, reviewers exactly.
     - If the user said nothing about reviews, omit those fields — the
@@ -23,11 +25,17 @@ export default defineTool({
   `,
   effect: "idempotent",
   inputSchema: z.object({
+    platform: z
+      .enum(["github", "bitbucket"])
+      .optional()
+      .describe("Defaults to github. Use bitbucket for Bitbucket Cloud PRs."),
     fullName: z
       .string()
       .min(3)
       .max(200)
-      .describe(`owner/name, e.g. ${GITHUB_ACCOUNT_OWNER}/my-repo`),
+      .describe(
+        `owner/name (GitHub) or workspace/repo (Bitbucket), e.g. ${GITHUB_ACCOUNT_OWNER}/my-repo`,
+      ),
     prNumber: z.number().int().positive(),
     headSha: z.string().max(64).optional(),
     codingAgent: z
@@ -64,11 +72,21 @@ export default defineTool({
       ),
   }),
   async execute(input, ctx) {
+    const platform: ScmPlatform = input.platform ?? "github";
     const [owner] = input.fullName.split("/");
-    if ((owner ?? "").toLowerCase() !== GITHUB_ACCOUNT_OWNER.toLowerCase()) {
+    if (
+      platform === "github" &&
+      (owner ?? "").toLowerCase() !== GITHUB_ACCOUNT_OWNER.toLowerCase()
+    ) {
       return {
         ok: false as const,
-        error: `Only ${GITHUB_ACCOUNT_OWNER} repos are in scope.`,
+        error: `Only ${GITHUB_ACCOUNT_OWNER} repos are in scope for GitHub.`,
+      };
+    }
+    if (!owner) {
+      return {
+        ok: false as const,
+        error: "fullName must be workspace/repo or owner/repo.",
       };
     }
 
@@ -95,6 +113,7 @@ export default defineTool({
 
     try {
       const record = await markPrReadyForReview(ctx.host.kv, {
+        platform,
         fullName: input.fullName,
         prNumber: input.prNumber,
         headSha: input.headSha,
@@ -107,6 +126,7 @@ export default defineTool({
       const ids = record.reviewers.map((r) => r.id);
       return {
         ok: true as const,
+        platform: record.platform,
         prReadyForReview: true as const,
         phase: record.phase,
         pipelineId: record.id,
@@ -136,7 +156,7 @@ export default defineTool({
         ok: false as const,
         error: message,
         availablePool: listAvailableReviewers(),
-        hint: "Explicit: reviewMode none|exact|max + limit + reviewers. Silent: omit → default Grok, Claude, Codex.",
+        hint: "Explicit: reviewMode none|exact|max + limit + reviewers. Silent: omit → default Grok, Claude, Codex. Set platform=bitbucket for Bitbucket.",
       };
     }
   },

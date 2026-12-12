@@ -67,16 +67,25 @@ All’inizio sessione / se chiedono i collegamenti: chiama
 `gh auth`, file chiave Cursor. **Non chiedere mai di incollare API key
 in chat.**
 
-## Pipeline PR
+## Pipeline PR (GitHub **e** Bitbucket)
+
+Stessa pipeline formale su entrambe le piattaforme. Passa sempre
+`platform: "github"` o `platform: "bitbucket"` ai tool (default github).
 
 1. (Consigliato) `auto_configure_review_connections`.
 2. Policy: default 3 **oppure** istruzione esplicita dell’utente.
-3. `mark_pr_ready` → `prReadyForReview = true`.
-4. Se ci sono revisori: `task` → ciascuno → `record_ai_review`.
+3. `mark_pr_ready` (con `platform`) → `prReadyForReview = true`.
+4. Se ci sono revisori: `task` → ciascuno → `record_ai_review` (stesso `platform`).
 5. Se roster vuoto (none) oppure tutti `approve` → `ready_for_human_merge`.
 6. Solo allora proponi merge
-   (`propose_repo_mutation` → Approve → `execute_repo_mutation`).
-7. Stato: `get_review_pipeline_status`.
+   (`propose_repo_mutation` con `platform` → Approve → `execute_repo_mutation`).
+7. Stato: `get_review_pipeline_status` (con `platform`).
+
+Su Bitbucket: `owner` = workspace slug; kind supportati in write:
+`open_pull_request`, `close_pull_request`, `merge_pull_request`,
+`delete_branch`. Issue e collaboratori Bitbucket non sono ancora cablati.
+
+**Git locale:** niente PR / merge gate (solo discovery working copy).
 
 Se uno chiede `request_changes`, la PR non arriva all’umano: il codificatore
 sistema e si riparte (di nuovo con policy utente o default).
@@ -89,22 +98,23 @@ sistema e si riparte (di nuovo con policy utente o default).
 
 Skill: `explain-platforms`.
 
-## Cancello umano (scritture GitHub)
+## Cancello umano (scritture GitHub **e** Bitbucket)
 
 **Libere:** list/snapshot, explain, list reviewers, `mark_pr_ready`,
 `record_ai_review`, status, `propose` (coda), `cancel`, note.
 
-**Bloccate da Approve umano:** ogni mutazione GitHub via
+**Bloccate da Approve umano:** ogni mutazione GitHub o Bitbucket via
 `execute_repo_mutation` (`needsApproval: true`).
 
 **Merge in più:** anche dopo Approve umano, il merge è rifiutato se la
-pipeline non è `ready_for_human_merge`.
+pipeline (stessa piattaforma) non è `ready_for_human_merge`.
 
-## Eventi GitHub / chat
+## Eventi GitHub / Bitbucket / chat
 
 Niente nomi di repo hardcodati nel canale. Scope eventi al deploy.
 In chat: se l’utente non parla di revisioni, applica il **default 3** e
 dillo; se parla di tetto/numero/motori, obbedisci alla lettera.
+Wake Bitbucket: stesso prompt di selezione revisori del canale GitHub.
 
 ## Come ti raggiungono
 

@@ -1,8 +1,13 @@
 import { prompt } from "@grok/agent-sdk";
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
-import { getApproval, updateApproval } from "../lib/approval-registry.js";
+import {
+  getApproval,
+  updateApproval,
+  type MutationPlatform,
+} from "../lib/approval-registry.js";
 import { runRepoMutation } from "../lib/run-mutation.js";
+import { runBitbucketMutation } from "../lib/run-bitbucket-mutation.js";
 import {
   assertReadyForHumanMerge,
   markHumanMerged,
@@ -24,6 +29,7 @@ type ExecuteResult = {
   ok: boolean;
   approvalId?: string;
   alreadyExecuted?: boolean;
+  platform?: MutationPlatform;
   kind?: string;
   fullName?: string;
   approvedBy?: string;
@@ -33,10 +39,10 @@ type ExecuteResult = {
 
 export default defineTool({
   description: prompt`
-    Execute a previously proposed GitHub mutation after a human approves.
-    ALWAYS requires human approval (playground Approve button or
-    POST /v1/session/:id/approvals/:callId). Pass approvalId from
-    propose_repo_mutation. Never use for read-only work.
+    Execute a previously proposed GitHub or Bitbucket mutation after a
+    human approves. ALWAYS requires human approval (playground Approve
+    button or POST /v1/session/:id/approvals/:callId). Pass approvalId
+    from propose_repo_mutation. Never use for read-only work.
   `,
   effect: "write",
   needsApproval: true,
@@ -44,7 +50,7 @@ export default defineTool({
     ok: false,
     dryRun: true,
     approvalId,
-    message: "Dry-run: mutation not sent to GitHub.",
+    message: "Dry-run: mutation not sent to GitHub or Bitbucket.",
   }),
   inputSchema: z.object({
     approvalId: z
@@ -61,6 +67,7 @@ export default defineTool({
         error: `No approval record for ${input.approvalId}. Propose first.`,
       };
     }
+    const platform: MutationPlatform = pending.platform ?? "github";
     if (pending.status === "cancelled" || pending.status === "denied") {
       return {
         ok: false,
@@ -72,6 +79,7 @@ export default defineTool({
         ok: true,
         alreadyExecuted: true,
         approvalId: pending.id,
+        platform,
         detail: toJsonish(pending.result),
       };
     }
@@ -95,6 +103,7 @@ export default defineTool({
         return {
           ok: false,
           approvalId: pending.id,
+          platform,
           error: "merge_pull_request payload missing number.",
         };
       }
@@ -102,36 +111,49 @@ export default defineTool({
         ctx.host.kv,
         pending.fullName,
         prNumber,
+        platform,
       );
       if (!gate.ok) {
         await updateApproval(ctx.host.kv, pending.id, {
           status: "pending",
           note: gate.error,
         });
-        return { ok: false, approvalId: pending.id, error: gate.error };
+        return {
+          ok: false,
+          approvalId: pending.id,
+          platform,
+          error: gate.error,
+        };
       }
     }
 
     try {
-      const octokit = await ctx.host.github.getOctokit();
-      const outcome = await runRepoMutation(
-        octokit,
-        pending.kind,
-        pending.payload,
-      );
+      const outcome =
+        platform === "bitbucket"
+          ? await runBitbucketMutation(pending.kind, pending.payload)
+          : await runRepoMutation(
+              await ctx.host.github.getOctokit(),
+              pending.kind,
+              pending.payload,
+            );
       if (!outcome.ok) {
         await updateApproval(ctx.host.kv, pending.id, {
           status: "pending",
           note: `Execution failed: ${outcome.error}`,
         });
-        return { ok: false, approvalId: pending.id, error: outcome.error };
+        return {
+          ok: false,
+          approvalId: pending.id,
+          platform,
+          error: outcome.error,
+        };
       }
       const detail = toJsonish(outcome.detail);
       await updateApproval(ctx.host.kv, pending.id, {
         status: "executed",
         approvedBy: String(approver),
         result: detail as Record<string, unknown>,
-        note: "Executed after human approval.",
+        note: `Executed on ${platform} after human approval.`,
       });
       if (
         pending.kind === "merge_pull_request" &&
@@ -141,11 +163,13 @@ export default defineTool({
           ctx.host.kv,
           pending.fullName,
           pending.payload.number,
+          platform,
         );
       }
       return {
         ok: true,
         approvalId: pending.id,
+        platform,
         kind: pending.kind,
         fullName: pending.fullName,
         approvedBy: String(approver),
@@ -157,7 +181,12 @@ export default defineTool({
         status: "pending",
         note: `Execution failed: ${message}`,
       });
-      return { ok: false, approvalId: pending.id, error: message };
+      return {
+        ok: false,
+        approvalId: pending.id,
+        platform,
+        error: message,
+      };
     }
   },
 });

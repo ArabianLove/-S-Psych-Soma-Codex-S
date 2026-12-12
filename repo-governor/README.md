@@ -1,8 +1,9 @@
 # repo-governor
 
 Agente Agent SDK **supervisore** (non scrive codice applicativo): governa
-tutti i repository GitHub **ArabianLove**, orchestra revisioni AI variabili
-prima del merge umano, e spiega Git, GitHub e Bitbucket (“bucket”).
+tutti i repository su **GitHub**, **Git locale** e **Bitbucket**, orchestra
+revisioni AI variabili prima del merge umano (GitHub e Bitbucket), e spiega
+le tre piattaforme.
 
 ### Revisioni AI (configurazione)
 
@@ -17,11 +18,13 @@ prima del merge umano, e spiega Git, GitHub e Bitbucket (“bucket”).
 Il governatore **rispetta sempre** tetto e roster scelti dall’utente
 (nessuna / exact N / max N). Non supera mai un massimo dichiarato.
 
-### Cancello umano
+### Cancello umano (GitHub + Bitbucket)
 
-Letture libere. Mutazioni GitHub: `propose` → Approve umano → `execute`
-(`needsApproval: true`). Merge anche dopo Approve solo se la pipeline è
-`ready_for_human_merge`.
+Letture libere. Mutazioni: `propose_repo_mutation` (con `platform`) →
+Approve umano → `execute_repo_mutation` (`needsApproval: true`).
+Merge anche dopo Approve solo se la pipeline sulla stessa piattaforma è
+`ready_for_human_merge`. Bitbucket write: open/close/merge PR + delete
+branch (issue/collaboratori non ancora cablati). Git locale: solo discovery.
 
 ## Come chiamarlo
 
@@ -52,10 +55,13 @@ Playground URL del deployment; su GitHub `@repo-governor` sui repo in watch.
 | Path | Role |
 | --- | --- |
 | `bot/channels/github.ts` | Wake GitHub + reminder policy revisioni |
-| `bot/tools/list_account_repos.ts` | Discovery live + paginazione |
+| `bot/channels/bitbucket.ts` | Wake Bitbucket + stesso prompt revisioni |
+| `bot/tools/list_account_repos.ts` | Discovery GitHub |
+| `bot/tools/list_bitbucket_repos.ts` | Discovery Bitbucket Cloud |
 | `bot/tools/list_available_reviewers.ts` | Pool + default 3 |
-| `bot/tools/mark_pr_ready.ts` | Policy + roster (default o esplicito) |
-| `bot/tools/execute_repo_mutation.ts` | Scritture solo dopo Approve |
+| `bot/tools/mark_pr_ready.ts` | Policy + roster (`platform` github\|bitbucket) |
+| `bot/lib/run-bitbucket-mutation.ts` | Merge/open/close/delete su Bitbucket |
+| `bot/tools/execute_repo_mutation.ts` | Scritture GitHub/Bitbucket solo dopo Approve |
 | `bot/subagents/reviewer-*` | Grok, Claude, Codex, Rabbit, Codacy, Composer |
 
 ## Collegamento alle istanze di revisione

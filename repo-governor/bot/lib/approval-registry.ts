@@ -16,6 +16,9 @@ export const MUTATION_KINDS = [
 
 export type MutationKind = (typeof MUTATION_KINDS)[number];
 
+/** Hosting for mutations that go through the human Approve gate. */
+export type MutationPlatform = "github" | "bitbucket";
+
 export type MutationPayload = {
   owner: string;
   repo: string;
@@ -32,6 +35,13 @@ export type MutationPayload = {
   permission?: "pull" | "triage" | "push" | "maintain" | "admin";
   /** When true, remove collaborator instead of adding/updating. */
   remove?: boolean;
+  /**
+   * Bitbucket merge strategy when kind=merge_pull_request.
+   * Default: merge_commit.
+   */
+  mergeStrategy?: "merge_commit" | "squash" | "fast_forward";
+  /** Bitbucket: close source branch after merge. */
+  closeSourceBranch?: boolean;
 };
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "cancelled" | "executed";
@@ -40,6 +50,8 @@ export type PendingApprovalRecord = {
   id: string;
   status: ApprovalStatus;
   kind: MutationKind;
+  /** Defaults to github for legacy records. */
+  platform: MutationPlatform;
   fullName: string;
   payload: MutationPayload;
   reason: string;
@@ -77,6 +89,7 @@ export async function createPendingApproval(
     payload: MutationPayload;
     reason: string;
     sessionId: string;
+    platform?: MutationPlatform;
   },
 ): Promise<PendingApprovalRecord> {
   const now = new Date().toISOString();
@@ -86,6 +99,7 @@ export async function createPendingApproval(
     id,
     status: "pending",
     kind: input.kind,
+    platform: input.platform ?? "github",
     fullName,
     payload: input.payload,
     reason: input.reason,
@@ -106,8 +120,16 @@ export async function getApproval(
   kv: KvStore,
   id: string,
 ): Promise<PendingApprovalRecord | null> {
-  const record = (await kv.get(recordKey(id))) as PendingApprovalRecord | undefined;
-  return record ?? null;
+  const record = (await kv.get(recordKey(id))) as
+    | (PendingApprovalRecord & { platform?: MutationPlatform })
+    | undefined;
+  if (!record) {
+    return null;
+  }
+  return {
+    ...record,
+    platform: record.platform ?? "github",
+  };
 }
 
 export async function listApprovals(

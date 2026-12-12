@@ -32,9 +32,15 @@ Your laptop  --Git-->  local history
   real goal (list repos, check a PR, etc.).
 - Offer a next step: “Vuoi che elenchi i tuoi repo su GitHub?”
 
+## Formal PR + merge gate
+
+GitHub and Bitbucket share the same formal review pipeline (0–5 AI
+reviewers under user policy, then human Approve before merge). Local
+Git has no PR/merge gate — only working-copy discovery.
+
 ## Don't
 
 - Don't dump a glossary.
 - Don't imply Bitbucket and GitHub are the same product.
 - Don't claim this agent is already connected to Bitbucket unless a tool
-  call proves it.
+  call proves it (`list_bitbucket_repos` / autoload).

@@ -323,8 +323,12 @@ export type AiReviewRecord = {
   recordedAt: string;
 };
 
+/** SCM hosting for formal PR pipelines (local Git has no PR merge gate). */
+export type ScmPlatform = "github" | "bitbucket";
+
 export type ReviewPipelineRecord = {
   id: string;
+  platform: ScmPlatform;
   fullName: string;
   prNumber: number;
   headSha: string | null;
@@ -344,8 +348,20 @@ export type ReviewPipelineRecord = {
 
 const INDEX_KEY = "review-pipeline-index";
 
-function pipelineKey(fullName: string, prNumber: number): string {
-  return `review-pipeline:${fullName}#${prNumber}`;
+export function pipelineKey(
+  platform: ScmPlatform,
+  fullName: string,
+  prNumber: number,
+): string {
+  return `review-pipeline:${platform}:${fullName}#${prNumber}`;
+}
+
+function indexId(
+  platform: ScmPlatform,
+  fullName: string,
+  prNumber: number,
+): string {
+  return `${platform}:${fullName}#${prNumber}`;
 }
 
 function newId(): string {
@@ -412,11 +428,22 @@ export async function getPipeline(
   kv: KvStore,
   fullName: string,
   prNumber: number,
+  platform: ScmPlatform = "github",
 ): Promise<ReviewPipelineRecord | null> {
-  const record = (await kv.get(pipelineKey(fullName, prNumber))) as
+  const primary = (await kv.get(pipelineKey(platform, fullName, prNumber))) as
     | ReviewPipelineRecord
     | undefined;
-  return record ?? null;
+  if (primary) {
+    return primary;
+  }
+  // Legacy keys (pre-platform) for GitHub only.
+  if (platform === "github") {
+    const legacy = (await kv.get(
+      `review-pipeline:${fullName}#${prNumber}`,
+    )) as ReviewPipelineRecord | undefined;
+    return legacy ?? null;
+  }
+  return null;
 }
 
 function defaultNote(
@@ -441,6 +468,7 @@ function defaultNote(
 export async function markPrReadyForReview(
   kv: KvStore,
   input: {
+    platform?: ScmPlatform;
     fullName: string;
     prNumber: number;
     headSha?: string;
@@ -457,6 +485,7 @@ export async function markPrReadyForReview(
     reviewers?: readonly string[];
   },
 ): Promise<ReviewPipelineRecord> {
+  const platform: ScmPlatform = input.platform ?? "github";
   const policyResult = normalizeReviewLimit({
     mode: input.reviewMode,
     limit: input.reviewMode === "none" ? 0 : input.reviewLimit,
@@ -489,7 +518,12 @@ export async function markPrReadyForReview(
   }
 
   const now = new Date().toISOString();
-  const existing = await getPipeline(kv, input.fullName, input.prNumber);
+  const existing = await getPipeline(
+    kv,
+    input.fullName,
+    input.prNumber,
+    platform,
+  );
   const codingAgent = input.codingAgent ?? existing?.codingAgent ?? null;
   const reviewers = resolveReviewers(codingAgent, choiceResult.choices);
   const claudeSubstituted =
@@ -499,6 +533,7 @@ export async function markPrReadyForReview(
   const noAi = reviewers.length === 0;
   const record: ReviewPipelineRecord = {
     id: existing?.id ?? newId(),
+    platform,
     fullName: input.fullName,
     prNumber: input.prNumber,
     headSha: input.headSha ?? existing?.headSha ?? null,
@@ -518,9 +553,9 @@ export async function markPrReadyForReview(
       defaultNote(policy, choiceResult.choices, claudeSubstituted),
   };
 
-  await kv.put(pipelineKey(input.fullName, input.prNumber), record);
+  await kv.put(pipelineKey(platform, input.fullName, input.prNumber), record);
   const ids = await readIndex(kv);
-  const key = `${input.fullName}#${input.prNumber}`;
+  const key = indexId(platform, input.fullName, input.prNumber);
   if (!ids.includes(key)) {
     ids.push(key);
     await writeIndex(kv, ids);
@@ -531,6 +566,7 @@ export async function markPrReadyForReview(
 export async function recordAiReview(
   kv: KvStore,
   input: {
+    platform?: ScmPlatform;
     fullName: string;
     prNumber: number;
     reviewerId: ReviewerId;
@@ -539,10 +575,17 @@ export async function recordAiReview(
     findings?: string[];
   },
 ): Promise<ReviewPipelineRecord> {
-  const current = await getPipeline(kv, input.fullName, input.prNumber);
+  const platform: ScmPlatform =
+    input.platform ?? "github";
+  const current = await getPipeline(
+    kv,
+    input.fullName,
+    input.prNumber,
+    platform,
+  );
   if (!current) {
     throw new Error(
-      `No pipeline for ${input.fullName}#${input.prNumber}. Call mark_pr_ready first.`,
+      `No pipeline for ${platform}:${input.fullName}#${input.prNumber}. Call mark_pr_ready first.`,
     );
   }
   if (!current.prReadyForReview) {
@@ -596,11 +639,15 @@ export async function recordAiReview(
 
   const next: ReviewPipelineRecord = {
     ...current,
+    platform: current.platform ?? platform,
     reviews: nextReviews,
     phase,
     updatedAt: now,
   };
-  await kv.put(pipelineKey(input.fullName, input.prNumber), next);
+  await kv.put(
+    pipelineKey(next.platform, input.fullName, input.prNumber),
+    next,
+  );
   return next;
 }
 
@@ -608,14 +655,15 @@ export async function assertReadyForHumanMerge(
   kv: KvStore,
   fullName: string,
   prNumber: number,
+  platform: ScmPlatform = "github",
 ): Promise<
   { ok: true; pipeline: ReviewPipelineRecord } | { ok: false; error: string }
 > {
-  const pipeline = await getPipeline(kv, fullName, prNumber);
+  const pipeline = await getPipeline(kv, fullName, prNumber, platform);
   if (!pipeline) {
     return {
       ok: false,
-      error: `No review pipeline for ${fullName}#${prNumber}. Mark the PR ready first with an explicit review policy.`,
+      error: `No review pipeline for ${platform}:${fullName}#${prNumber}. Mark the PR ready first with an explicit review policy.`,
     };
   }
   if (!pipeline.prReadyForReview) {
@@ -638,16 +686,45 @@ export async function markHumanMerged(
   kv: KvStore,
   fullName: string,
   prNumber: number,
+  platform: ScmPlatform = "github",
 ): Promise<void> {
-  const current = await getPipeline(kv, fullName, prNumber);
+  const current = await getPipeline(kv, fullName, prNumber, platform);
   if (!current) {
     return;
   }
-  await kv.put(pipelineKey(fullName, prNumber), {
+  const nextPlatform = current.platform ?? platform;
+  await kv.put(pipelineKey(nextPlatform, fullName, prNumber), {
     ...current,
+    platform: nextPlatform,
     phase: "human_merged",
     updatedAt: new Date().toISOString(),
   });
+}
+
+function parseIndexId(id: string): {
+  platform: ScmPlatform;
+  fullName: string;
+  prNumber: number;
+} | null {
+  // New: github:owner/repo#12  or  bitbucket:ws/repo#12
+  const modern = /^(github|bitbucket):(.+)#(\d+)$/.exec(id);
+  if (modern) {
+    return {
+      platform: modern[1] as ScmPlatform,
+      fullName: modern[2]!,
+      prNumber: Number(modern[3]),
+    };
+  }
+  // Legacy: owner/repo#12 → github
+  const legacy = /^(.+)#(\d+)$/.exec(id);
+  if (legacy) {
+    return {
+      platform: "github",
+      fullName: legacy[1]!,
+      prNumber: Number(legacy[2]),
+    };
+  }
+  return null;
 }
 
 export async function listPipelines(
@@ -657,13 +734,21 @@ export async function listPipelines(
   const ids = await readIndex(kv);
   const out: ReviewPipelineRecord[] = [];
   for (const id of [...ids].reverse()) {
-    const [fullName, num] = id.split("#");
-    if (!fullName || !num) {
+    const parsed = parseIndexId(id);
+    if (!parsed) {
       continue;
     }
-    const record = await getPipeline(kv, fullName, Number(num));
+    const record = await getPipeline(
+      kv,
+      parsed.fullName,
+      parsed.prNumber,
+      parsed.platform,
+    );
     if (record) {
-      out.push(record);
+      out.push({
+        ...record,
+        platform: record.platform ?? parsed.platform,
+      });
     }
     if (out.length >= limit) {
       break;
