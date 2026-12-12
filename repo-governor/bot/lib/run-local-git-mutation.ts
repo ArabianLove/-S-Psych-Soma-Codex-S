@@ -38,7 +38,9 @@ export async function runLocalGitMutation(
   if (
     kind !== "local_git_merge" &&
     kind !== "local_git_push" &&
-    kind !== "set_branch_protection"
+    kind !== "set_branch_protection" &&
+    kind !== "sync_branch_with_base" &&
+    kind !== "set_tag_protection"
   ) {
     return {
       ok: false,
@@ -51,7 +53,6 @@ export async function runLocalGitMutation(
       payload.branches && payload.branches.length > 0
         ? payload.branches
         : ["main", "master"];
-    // Local Git has no server-side protection API — record policy only.
     return {
       ok: true,
       detail: {
@@ -59,8 +60,63 @@ export async function runLocalGitMutation(
         kind,
         localPath: payload.localPath ?? null,
         protectedBranches: branches,
+        blockForcePushes: payload.blockForcePushes !== false,
         policy:
-          "Local policy recorded: do not force-push or direct-merge these branches without human Approve. Hosted protection must be set on GitHub/Bitbucket remotes.",
+          "Local policy: never force-push or direct-merge these branches without human Approve. Set hosted protection on remotes too.",
+      },
+    };
+  }
+
+  if (kind === "set_tag_protection") {
+    return {
+      ok: true,
+      detail: {
+        platform: "git",
+        kind,
+        tagPatterns: payload.tagPatterns ?? ["v*", "release-*"],
+        policy:
+          "Local policy: do not delete or move release tags (v*, release-*) without human Approve.",
+      },
+    };
+  }
+
+  if (kind === "sync_branch_with_base") {
+    const localPath = payload.localPath?.trim();
+    if (!localPath) {
+      return { ok: false, error: "sync_branch_with_base needs localPath." };
+    }
+    const cwd = resolve(localPath);
+    if (!existsSync(cwd) || !existsSync(resolve(cwd, ".git"))) {
+      return { ok: false, error: `Not a Git working copy: ${cwd}` };
+    }
+    const head = payload.head?.trim();
+    const base = payload.base?.trim() || "main";
+    if (!head) {
+      return { ok: false, error: "sync_branch_with_base needs payload.head." };
+    }
+    const checkout = runGit(cwd, ["checkout", head]);
+    if (!checkout.ok) {
+      return checkout;
+    }
+    const merge = runGit(cwd, [
+      "merge",
+      "--no-ff",
+      base,
+      "-m",
+      payload.body || `Sync ${head} with ${base} (repo-governor Rule 7)`,
+    ]);
+    if (!merge.ok) {
+      return merge;
+    }
+    return {
+      ok: true,
+      detail: {
+        platform: "git",
+        synced: true,
+        head,
+        base,
+        localPath: cwd,
+        stdout: merge.stdout,
       },
     };
   }
@@ -110,7 +166,7 @@ export async function runLocalGitMutation(
     };
   }
 
-  // local_git_push
+  // local_git_push — never --force (Rule 10).
   const branch = payload.branch?.trim() || payload.head?.trim();
   const remote = payload.remote?.trim() || "origin";
   if (!branch) {

@@ -269,6 +269,22 @@ export async function runBitbucketMutation(
         detail: { platform: "bitbucket", branches: applied },
       };
     }
+    case "sync_branch_with_base":
+      return {
+        ok: false,
+        error:
+          "Bitbucket sync_branch_with_base API not fully wired — policy still requires branches catch up to main before merge; use local sync with Approve or extend API.",
+      };
+    case "set_tag_protection":
+      return {
+        ok: true,
+        detail: {
+          platform: "bitbucket",
+          tagPatterns: payload.tagPatterns ?? ["v*", "release-*"],
+          policy:
+            "Bitbucket: release tags must not be deleted or force-moved without human Approve (policy recorded; native tag lock API varies by plan).",
+        },
+      };
     case "local_git_merge":
     case "local_git_push":
       return {

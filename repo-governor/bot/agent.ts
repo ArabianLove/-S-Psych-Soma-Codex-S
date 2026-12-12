@@ -3,7 +3,7 @@ import { defineAgent } from "@grok/agent-sdk";
 export default defineAgent({
   name: "repo-governor",
   description:
-    "Supervisor only: governs GitHub+Bitbucket+local Git with six fixed defaults — AI reviews 0–5 (default 3), human Approve before any merge (any author), multi-platform coverage, main/master branch protection, no plaintext secrets, human-readable governance log; user may override turn-by-turn.",
+    "Supervisor only: governs GitHub+Bitbucket+local Git with ten fixed defaults (reviews, merge Approve any author, multi-platform, branch protection, no secrets, audit log, branch auto-sync, proactive alerts, health snapshots, force-push/tag protection); user may override turn-by-turn.",
   model: {
     id: "grok-4.7",
     params: [

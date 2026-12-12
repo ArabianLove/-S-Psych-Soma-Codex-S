@@ -49,6 +49,8 @@ const payloadSchema = z.object({
     .describe("Branches for set_branch_protection (default main+master)."),
   requirePullRequest: z.boolean().optional(),
   blockForcePushes: z.boolean().optional(),
+  tagPatterns: z.array(z.string().min(1).max(100)).max(20).optional(),
+  syncStrategy: z.enum(["merge", "record_only"]).optional(),
 });
 
 export default defineTool({
@@ -119,26 +121,43 @@ export default defineTool({
       };
     }
     if (platform === "git") {
-      if (
-        input.kind !== "local_git_merge" &&
-        input.kind !== "local_git_push" &&
-        input.kind !== "set_branch_protection"
-      ) {
+      const gitKinds = new Set([
+        "local_git_merge",
+        "local_git_push",
+        "set_branch_protection",
+        "sync_branch_with_base",
+        "set_tag_protection",
+      ]);
+      if (!gitKinds.has(input.kind)) {
         return {
           ok: false as const,
-          error:
-            "platform=git supports local_git_merge, local_git_push, set_branch_protection.",
+          error: `platform=git does not support ${input.kind}.`,
         };
       }
       if (
-        (input.kind === "local_git_merge" || input.kind === "local_git_push") &&
+        (input.kind === "local_git_merge" ||
+          input.kind === "local_git_push" ||
+          input.kind === "sync_branch_with_base") &&
         !input.payload.localPath
       ) {
         return {
           ok: false as const,
-          error: "platform=git needs payload.localPath for merge/push.",
+          error: "platform=git needs payload.localPath for merge/push/sync.",
         };
       }
+    }
+    // Rule 10: never propose a force-push style update to protected branches.
+    if (
+      input.kind === "local_git_push" &&
+      ["main", "master"].includes((input.payload.branch || input.payload.head || "").toLowerCase()) &&
+      /force/i.test(input.reason)
+    ) {
+      return {
+        ok: false as const,
+        error:
+          "Rule 10: force-push to main/master is forbidden. Protected branches cannot be force-pushed.",
+        rule: "rule-10-force-push-and-tags",
+      };
     }
     if (
       platform !== "git" &&

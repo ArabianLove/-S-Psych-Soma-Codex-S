@@ -207,6 +207,87 @@ export async function runRepoMutation(
           detail: { platform: "github", branches: applied },
         };
       }
+      case "sync_branch_with_base": {
+        const head = payload.head?.trim();
+        const base = payload.base?.trim() || "main";
+        if (!head) {
+          return {
+            ok: false,
+            error: "sync_branch_with_base needs payload.head (feature branch) and payload.base (default main).",
+          };
+        }
+        if (payload.syncStrategy === "record_only") {
+          return {
+            ok: true,
+            detail: {
+              platform: "github",
+              recorded: true,
+              head,
+              base,
+              note: "Sync recorded only — no merge performed.",
+            },
+          };
+        }
+        // Merge base INTO head so the feature branch catches up.
+        const { data } = await octokit.rest.repos.merge({
+          owner,
+          repo,
+          base: head,
+          head: base,
+          commit_message:
+            payload.body || `Sync ${head} with ${base} (repo-governor Rule 7)`,
+        });
+        return {
+          ok: true,
+          detail: {
+            platform: "github",
+            synced: true,
+            head,
+            base,
+            sha: data.sha ?? null,
+            htmlUrl: (data as { html_url?: string }).html_url ?? null,
+          },
+        };
+      }
+      case "set_tag_protection": {
+        const patterns =
+          payload.tagPatterns && payload.tagPatterns.length > 0
+            ? payload.tagPatterns
+            : ["v*", "release-*"];
+        const applied: Array<Record<string, unknown>> = [];
+        for (const pattern of patterns) {
+          try {
+            // REST: POST /repos/{owner}/{repo}/tags/protection
+            const { data } = await octokit.request(
+              "POST /repos/{owner}/{repo}/tags/protection",
+              { owner, repo, pattern },
+            );
+            applied.push({
+              pattern,
+              ok: true,
+              id: (data as { id?: number }).id ?? null,
+            });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            applied.push({ pattern, ok: false, error: message });
+          }
+        }
+        const anyOk = applied.some((a) => a.ok === true);
+        if (!anyOk) {
+          return {
+            ok: false,
+            error: `Tag protection failed for all patterns: ${patterns.join(", ")}`,
+          };
+        }
+        return {
+          ok: true,
+          detail: {
+            platform: "github",
+            tagPatterns: applied,
+            note: "Release tags matching patterns cannot be rewritten/deleted by users without admin override.",
+          },
+        };
+      }
       case "local_git_merge":
       case "local_git_push":
         return {

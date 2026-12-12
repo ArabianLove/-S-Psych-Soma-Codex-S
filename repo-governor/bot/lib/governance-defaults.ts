@@ -1,5 +1,5 @@
 /**
- * Six permanent default governance rules — active on EVERY governed surface:
+ * Ten permanent default governance rules — active on EVERY governed surface:
  * GitHub, Bitbucket Cloud, and local Git. The user may override or suspend
  * them turn-by-turn via explicit chat; until then these defaults always apply.
  */
@@ -8,7 +8,6 @@ export const GOVERNANCE_PLATFORMS = ["github", "bitbucket", "git"] as const;
 export type GovernancePlatform = (typeof GOVERNANCE_PLATFORMS)[number];
 
 export const GOVERNANCE_DEFAULT_RULES = {
-  /** Rule 1 — AI review roster (0–5). */
   reviews: {
     id: "rule-1-ai-reviews",
     number: 1,
@@ -21,9 +20,8 @@ export const GOVERNANCE_DEFAULT_RULES = {
     optionalExtras: ["rabbit", "codacy"] as const,
     claudeDefaultTier: "opus" as const,
     note:
-      "Default exact 3: Grok, Claude Opus, Codex. Range 0–5. Rabbit/Codacy only when opted in. Overridable per turn.",
+      "Default exact 3: Grok, Claude Opus, Codex. Range 0–5. Rabbit/Codacy only when opted in.",
   },
-  /** Rule 2 — Absolute human merge Approve (any author). */
   humanMergeGate: {
     id: "rule-2-human-merge-approve",
     number: 2,
@@ -35,44 +33,34 @@ export const GOVERNANCE_DEFAULT_RULES = {
       "external_contributors",
       "any_pr_or_branch_origin",
     ] as const,
-    github: "merge_pull_request via propose → Approve → execute",
-    bitbucket: "merge_pull_request via propose → Approve → execute",
-    git: "local_git_merge / local_git_push via propose → Approve → execute",
     note:
-      "No merge anywhere without explicit human Approve — coding agents AND external/human collaborators. Author of the PR/branch is irrelevant.",
+      "No merge anywhere without explicit human Approve — coding agents AND external/human collaborators.",
   },
-  /** Rule 3 — Multi-platform coverage (no surface left out by default). */
   multiPlatform: {
     id: "rule-3-multi-platform",
     number: 3,
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     platforms: GOVERNANCE_PLATFORMS,
     note:
-      "All six rules apply on GitHub, Bitbucket, and local Git unless the user explicitly scopes or suspends them for a turn.",
+      "All ten rules apply on GitHub, Bitbucket, and local Git unless the user scopes or suspends them.",
   },
-  /** Rule 4 — Branch protection on main and master. */
   branchProtection: {
     id: "rule-4-branch-protection",
     number: 4,
     absolute: true,
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     protectedBranches: ["main", "master"] as const,
-    github: "set_branch_protection behind Approve; default require PR + no force push",
-    bitbucket: "same policy; use branch restrictions when API available",
-    git: "never force-push or direct-merge to main/master without Approve",
     note:
-      "main and master are protected by default on every governed repo. Changes only via Propose → Approve (or explicit user override).",
+      "main and master are protected by default. Changes only via Propose → Approve (or explicit override).",
   },
-  /** Rule 5 — Absolute ban on committing plaintext secrets. */
   noPlaintextSecrets: {
     id: "rule-5-no-plaintext-secrets",
     number: 5,
     absolute: true,
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     note:
-      "Never commit, push, or propose content that embeds API keys, tokens, private keys, or passwords in clear text. Use env/secret stores. Governor refuses mutations that look like secret leaks.",
+      "Never commit/propose plaintext API keys, tokens, passwords, or private keys.",
   },
-  /** Rule 6 — Human-readable governance action log. */
   governanceLog: {
     id: "rule-6-governance-log",
     number: 6,
@@ -80,19 +68,72 @@ export const GOVERNANCE_DEFAULT_RULES = {
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     writeTool: "record_governance_action",
     readTool: "list_governance_log",
+    note: "Every governance action is persisted and listable for the human.",
+  },
+  /** Rule 7 — Auto-sync feature branches with main/master. */
+  branchAutoSync: {
+    id: "rule-7-branch-auto-sync",
+    number: 7,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    baseBranches: ["main", "master"] as const,
+    checkTool: "check_branch_sync",
+    syncKind: "sync_branch_with_base",
     note:
-      "Every governance action is persisted and listable for the human. No silent writes without a log entry when the governor mutates or decides.",
+      "Feature branches must not fall behind main/master. Detect with check_branch_sync; sync only via propose → Approve (never silent rewrite without Approve).",
+  },
+  /** Rule 8 — Proactive human notifications. */
+  proactiveAlerts: {
+    id: "rule-8-proactive-alerts",
+    number: 8,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    scanTool: "scan_governance_alerts",
+    triggers: [
+      "stale_pr",
+      "permission_change",
+      "anomaly",
+      "pipeline_blocked",
+      "secret_blocked",
+    ] as const,
+    note:
+      "Notify the human proactively when a PR is stuck, a permission changes, or an anomaly appears — do not wait to be asked. Use scan_governance_alerts and speak/report findings.",
+  },
+  /** Rule 9 — Periodic readable health snapshot per repo. */
+  healthSnapshot: {
+    id: "rule-9-health-snapshot",
+    number: 9,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    tool: "get_repo_health_snapshot",
+    listTool: "list_health_snapshots",
+    note:
+      "Keep a periodic health snapshot per repo (open PRs, sync debt, protection, alerts) readable in chat.",
+  },
+  /** Rule 10 — Block force-push on protected branches; protect release tags. */
+  forcePushAndTagProtection: {
+    id: "rule-10-force-push-and-tags",
+    number: 10,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    blockForcePushOn: ["main", "master"] as const,
+    protectReleaseTags: true,
+    tagPatterns: ["v*", "release-*"] as const,
+    mutationKind: "set_tag_protection",
+    note:
+      "Force-push is forbidden on protected branches. Release tags must not be deleted or rewritten without explicit human Approve + override.",
   },
 } as const;
 
 /** Injected into channel wakes and standing agent context. */
 export const GOVERNANCE_DEFAULTS_PROMPT = [
-  "SEI REGOLE DEFAULT FISSE (attive su GitHub + Bitbucket + Git locale; l'utente può modificarle o sospenderle di volta in volta):",
-  "1) Revisioni AI 0–5; silenzioso → exact 3: Grok, Claude Opus, Codex. Rabbit/Codacy solo se richiesti.",
-  "2) DIVIETO ASSOLUTO di merge senza Approve umano. Vale per OGNI origine: codificatori automatici E collaboratori/esterni umani. Nessun merge/push di merge senza Approve.",
-  "3) Copertura multipiattaforma: le regole valgono su GitHub, Bitbucket e Git locale.",
-  "4) Branch protection su main e master (niente force-push / merge diretto senza Approve).",
-  "5) Divieto assoluto di committare secret in chiaro (key/token/password).",
-  "6) Ogni azione di governance va nel log salvato e leggibile (`record_governance_action` / `list_governance_log`).",
-  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi sei default.",
+  "DIECI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano):",
+  "1) Revisioni AI 0–5; silenzioso → exact 3: Grok, Claude Opus, Codex.",
+  "2) Nessun merge senza Approve umano — qualsiasi origine (agenti e collaboratori/esterni).",
+  "3) Copertura multipiattaforma.",
+  "4) Branch protection su main e master.",
+  "5) Niente secret in chiaro.",
+  "6) Log governance salvato e leggibile.",
+  "7) Auto-sync: i branch non restano indietro rispetto a main/master (check_branch_sync; sync solo con Approve).",
+  "8) Notifiche proattive: PR ferme, cambi permesso, anomalie — avvisa l'umano senza che chieda (scan_governance_alerts).",
+  "9) Snapshot di salute periodico per ogni repo, leggibile in chat (get_repo_health_snapshot).",
+  "10) Blocco force-push sui branch protetti; tag di release non si cancellano né si riscrivono (set_tag_protection).",
+  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi dieci default.",
 ].join(" ");

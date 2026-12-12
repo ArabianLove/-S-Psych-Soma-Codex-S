@@ -21,6 +21,10 @@ export const MUTATION_KINDS = [
    * Bitbucket/local: policy + best-effort restrictions.
    */
   "set_branch_protection",
+  /** Rule 7 — merge/rebase base into a feature branch (needs Approve). */
+  "sync_branch_with_base",
+  /** Rule 10 — protect release tags from delete/rewrite (needs Approve). */
+  "set_tag_protection",
 ] as const;
 
 export type MutationKind = (typeof MUTATION_KINDS)[number];
@@ -64,6 +68,10 @@ export type MutationPayload = {
   requirePullRequest?: boolean;
   /** Block force pushes to protected branches. */
   blockForcePushes?: boolean;
+  /** Tag patterns for set_tag_protection (e.g. v*, release-*). */
+  tagPatterns?: string[];
+  /** When syncing: merge base into head (default) or note-only. */
+  syncStrategy?: "merge" | "record_only";
 };
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "cancelled" | "executed";
