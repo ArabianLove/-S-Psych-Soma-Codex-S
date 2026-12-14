@@ -36,7 +36,8 @@ Your laptop  --Git-->  local history
 
 GitHub, Bitbucket, and local Git share the same standing defaults:
 0–5 AI reviewers (silent default 3), absolute human Approve before any
-merge (any author), collaborator changes behind Approve. Local Git uses
+merge (any author), collaborator changes behind Approve, Rule 16 default
+scope (bugs/security/functioning only). Local Git uses
 `local_git_merge` / `local_git_push` instead of hosted PR merge.
 
 ## Don't

@@ -5,6 +5,7 @@ import {
   getPipeline,
   listPipelines,
   missingReviewers,
+  REVIEW_FOCUS_PROMPT,
   type ScmPlatform,
 } from "../lib/review-pipeline.js";
 
@@ -12,9 +13,9 @@ export default defineTool({
   description: prompt`
     Read the review pipeline status for one PR on GitHub or Bitbucket,
     or list recent pipelines. Shows platform, prReadyForReview, phase,
-    user reviewPolicy, selected roster (default Grok/Claude/Codex, or
-    user-chosen 0–5 including optional Rabbit Code / Codacy), and
-    missing approvals.
+    user reviewPolicy, Rule 16 reviewFocus, selected roster (default
+    Grok/Claude/Codex, or user-chosen 0–5 including optional Rabbit Code
+    / Codacy), and missing approvals.
   `,
   effect: "read",
   inputSchema: z.object({
@@ -53,6 +54,8 @@ export default defineTool({
           readyNotifiedAt: record.readyNotifiedAt,
           codingAgent: record.codingAgent,
           reviewPolicy: record.reviewPolicy,
+          reviewFocus: record.reviewFocus,
+          reviewFocusReminder: REVIEW_FOCUS_PROMPT[record.reviewFocus],
           selectedChoices: record.selectedChoices,
           reviewers: record.reviewers,
           reviews: record.reviews,
@@ -73,6 +76,8 @@ export default defineTool({
         phase: p.phase,
         prReadyForReview: p.prReadyForReview,
         reviewPolicy: p.reviewPolicy,
+        reviewFocus: p.reviewFocus,
+        reviewFocusReminder: REVIEW_FOCUS_PROMPT[p.reviewFocus],
         selectedChoices: p.selectedChoices,
         missingReviewers: missingReviewers(p),
       })),

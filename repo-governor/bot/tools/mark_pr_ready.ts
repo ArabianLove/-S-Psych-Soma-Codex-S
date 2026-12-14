@@ -6,6 +6,7 @@ import {
   DEFAULT_REVIEW_CHOICES,
   listAvailableReviewers,
   markPrReadyForReview,
+  REVIEW_FOCUS_PROMPT,
   type ScmPlatform,
 } from "../lib/review-pipeline.js";
 
@@ -22,6 +23,9 @@ export default defineTool({
     exceed an explicit max; never add reviewers the user forbade.
     If Claude is selected and Claude wrote the code, that slot swaps
     to Composer.
+    Rule 16: omit reviewFocus for default (bugs/security/functioning).
+    Pass reviewFocus=internal_coherence only when the human explicitly
+    asked for a coherence review.
   `,
   effect: "idempotent",
   inputSchema: z.object({
@@ -62,13 +66,19 @@ export default defineTool({
       .max(5)
       .optional()
       .describe(
-        "Named engines under the policy. Omit only for silent default (grok,claude,codex) or none.",
+        "Named engines under the policy. Omit only for silent default (grok,claude,codex) or none. Include rabbit/codacy only when the user asked.",
       ),
     usedDefaultReviewers: z
       .boolean()
       .optional()
       .describe(
         "Set true when applying the silent default (exact 3: Grok, Claude, Codex).",
+      ),
+    reviewFocus: z
+      .enum(["default", "internal_coherence"])
+      .optional()
+      .describe(
+        "Rule 16. Omit or default = bugs/security/functioning only. internal_coherence only if the human explicitly requested it.",
       ),
   }),
   async execute(input, ctx) {
@@ -122,6 +132,7 @@ export default defineTool({
         reviewMode: reviewMode!,
         reviewLimit,
         reviewers,
+        reviewFocus: input.reviewFocus,
       });
       const ids = record.reviewers.map((r) => r.id);
       return {
@@ -135,6 +146,8 @@ export default defineTool({
         claudeSubstituted: record.claudeSubstituted,
         usedDefaultReviewers: usedDefault,
         reviewPolicy: record.reviewPolicy,
+        reviewFocus: record.reviewFocus,
+        reviewFocusReminder: REVIEW_FOCUS_PROMPT[record.reviewFocus],
         selectedChoices: record.selectedChoices,
         reviewers: record.reviewers.map((r) => ({
           id: r.id,
@@ -148,7 +161,7 @@ export default defineTool({
         nextStep:
           ids.length === 0
             ? "No AI reviewers (user policy none/0). Human Approve gate only."
-            : `Delegate to ${ids.join(", ")}. Then record_ai_review for each.${usedDefault ? " Applied silent default: exact 3 Grok+Claude+Codex." : ""}`,
+            : `Delegate to ${ids.join(", ")} with Rule 16 scope (${record.reviewFocus}). Then record_ai_review for each.${usedDefault ? " Applied silent default: exact 3 Grok+Claude+Codex." : ""}`,
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -156,7 +169,7 @@ export default defineTool({
         ok: false as const,
         error: message,
         availablePool: listAvailableReviewers(),
-        hint: "Explicit: reviewMode none|exact|max + limit + reviewers. Silent: omit → default Grok, Claude, Codex. Set platform=bitbucket for Bitbucket.",
+        hint: "Explicit: reviewMode none|exact|max + limit + reviewers. Silent: omit → default Grok, Claude, Codex. reviewFocus=internal_coherence only if human asked. Set platform=bitbucket for Bitbucket.",
       };
     }
   },

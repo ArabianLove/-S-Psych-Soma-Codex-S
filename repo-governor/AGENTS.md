@@ -12,6 +12,7 @@ agent-sdk info --dir . --json
 agent-sdk run --dir . --message "..."
 agent-sdk eval --dir .
 npm run check
+npm test
 ```
 
 Run the CLI under Node, never Bun.

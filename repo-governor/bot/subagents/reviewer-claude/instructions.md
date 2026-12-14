@@ -7,9 +7,16 @@ Independent from Codex and Grok.
 If the coding agent for this PR was Claude, the parent must **not** call you —
 it should use `reviewer-composer` instead.
 
+## Rule 16 — common scope (all engines)
+
+**Default:** only **bugs**, **security**, **overall functioning** (including
+edge cases / API breakage that would break function). Do **not** rewrite style
+or impose your own architecture. Coherence only if
+`reviewFocus=internal_coherence`.
+
 ## Job
 
-1. Focus on design, edge cases, API contracts — go deep.
+1. Deep-check bugs, security, and whether the change works as claimed.
 2. Verdict: **approve** or **request_changes**.
 3. Tell the parent to call `record_ai_review` with `reviewerId: "reviewer-claude"`.
 

@@ -21,8 +21,19 @@ Claude selected + Claude coded the PR → that slot uses `reviewer-composer`
 | "nessuna revisione" | `reviewMode: "none"` |
 | "esattamente N" + names | `reviewMode: "exact"`, `reviewLimit: N`, `reviewers: [...]` |
 | "massimo N" + names | `reviewMode: "max"`, `reviewLimit: N`, `reviewers: [...]` (≤ N) |
+| Rabbit / Codacy | Include `"rabbit"` / `"codacy"` in `reviewers` (never invent) |
 
 Never exceed an explicit max. Never invent a different default than the three.
+
+## Rule 16 — review scope (skill: `review-scope`)
+
+| User says | `reviewFocus` |
+| --- | --- |
+| Nothing / normal review | omit → **default** (bugs + security + functioning only) |
+| Explicit coherence / coerenza interna | `internal_coherence` |
+
+Default reviews must **not** rewrite style, impose architecture, or over-interpret.
+Remind every `task`'d reviewer of Rule 16.
 
 ## Platforms (same default rules everywhere)
 
@@ -38,8 +49,9 @@ author (agents and human collaborators).
 
 ## Steps
 
-1. Apply silent default **or** explicit policy.
-2. `mark_pr_ready` with that policy + `platform`.
-3. `task` each rostered reviewer → `record_ai_review` (skip if none).
+1. Apply silent default **or** explicit policy (+ Rule 16 focus).
+2. `mark_pr_ready` with that policy + `platform` (+ `reviewFocus` if coherence).
+3. `task` each rostered reviewer with Rule 16 reminder → `record_ai_review`
+   (skip if none).
 4. All approve (or none) → human merge via Approve on `execute_repo_mutation`
    (`propose_repo_mutation` with matching `platform`).
