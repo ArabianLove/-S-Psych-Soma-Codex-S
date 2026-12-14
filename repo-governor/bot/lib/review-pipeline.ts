@@ -81,12 +81,24 @@ export type ReviewerConfig = {
   choice: ReviewerChoice;
 };
 
+/** Rule 16 — default vs explicit coherence review. */
+export type ReviewFocus = "default" | "internal_coherence";
+
+export const DEFAULT_REVIEW_FOCUS: ReviewFocus = "default";
+
+export const REVIEW_FOCUS_PROMPT: Record<ReviewFocus, string> = {
+  default:
+    "Rule 16 default: only bugs, security, overall functioning. No style rewrites, no architectural impositions, no over-interpretation.",
+  internal_coherence:
+    "Rule 16 coherence mode (human opted in): also assess internal consistency of patterns/structure. Still no personal architectural rewrite for taste alone.",
+};
+
 export const REVIEWER_CODEX: ReviewerConfig = {
   id: "reviewer-codex",
   label: "Codex reviewer",
   modelId: "gpt-5.4",
   engine: "Codex (OpenAI)",
-  focus: "correctness, security footguns, incomplete implementations",
+  focus: "bugs, security footguns, overall functioning (Rule 16 default)",
   choice: "codex",
 };
 
@@ -95,7 +107,7 @@ export const REVIEWER_GROK: ReviewerConfig = {
   label: "Grok reviewer",
   modelId: "grok-4.7",
   engine: "Grok (xAI)",
-  focus: "logic bugs, regressions, incomplete diffs",
+  focus: "logic bugs, regressions, broken paths (Rule 16 default)",
   choice: "grok",
 };
 
@@ -108,7 +120,8 @@ export const REVIEWER_CLAUDE: ReviewerConfig = {
   label: "Claude reviewer",
   modelId: "claude-4.5-opus",
   engine: "Claude Opus (Anthropic)",
-  focus: "design clarity, edge cases, API contracts (deep review)",
+  focus:
+    "bugs, security, functioning via edge cases/API breakage (Rule 16; no architecture rewrite)",
   choice: "claude",
 };
 
@@ -117,7 +130,8 @@ export const REVIEWER_COMPOSER_ALT: ReviewerConfig = {
   label: "Composer reviewer (Claude substitute)",
   modelId: "composer-2.5",
   engine: "Composer (Cursor)",
-  focus: "style, missing tests, repo conventions — used when Claude coded the PR",
+  focus:
+    "bugs, security, functioning / critical missing tests (Rule 16; no style rewrite)",
   choice: "claude",
 };
 
@@ -127,7 +141,7 @@ export const REVIEWER_RABBIT: ReviewerConfig = {
   modelId: "gemini-3.1-pro",
   engine: "Rabbit Code",
   focus:
-    "CodeRabbit-style: maintainability, naming, duplicated logic, PR summary quality",
+    "bugs/security/functioning that surface as unclear or duplicated broken paths (Rule 16)",
   choice: "rabbit",
 };
 
@@ -137,7 +151,7 @@ export const REVIEWER_CODACY: ReviewerConfig = {
   modelId: "gpt-5.4-mini",
   engine: "Codacy",
   focus:
-    "static-quality gate: complexity, smells, coverage gaps, dependency hygiene",
+    "security smells and complexity that causes bugs/breakage (Rule 16; not style nits)",
   choice: "codacy",
 };
 
@@ -338,6 +352,8 @@ export type ReviewPipelineRecord = {
   codingAgent: string | null;
   claudeSubstituted: boolean;
   reviewPolicy: ReviewLimitPolicy;
+  /** Rule 16: default bugs/security/function vs explicit coherence. */
+  reviewFocus: ReviewFocus;
   selectedChoices: ReviewerChoice[];
   reviewers: ReviewerConfig[];
   reviews: AiReviewRecord[];
@@ -424,6 +440,18 @@ export function missingReviewers(record: ReviewPipelineRecord): ReviewerId[] {
     .filter((id) => !approved.has(id) || blocked.has(id));
 }
 
+function hydratePipeline(
+  raw: ReviewPipelineRecord | undefined | null,
+): ReviewPipelineRecord | null {
+  if (!raw) {
+    return null;
+  }
+  return {
+    ...raw,
+    reviewFocus: raw.reviewFocus ?? DEFAULT_REVIEW_FOCUS,
+  };
+}
+
 export async function getPipeline(
   kv: KvStore,
   fullName: string,
@@ -434,14 +462,14 @@ export async function getPipeline(
     | ReviewPipelineRecord
     | undefined;
   if (primary) {
-    return primary;
+    return hydratePipeline(primary);
   }
   // Legacy keys (pre-platform) for GitHub only.
   if (platform === "github") {
     const legacy = (await kv.get(
       `review-pipeline:${fullName}#${prNumber}`,
     )) as ReviewPipelineRecord | undefined;
-    return legacy ?? null;
+    return hydratePipeline(legacy ?? null);
   }
   return null;
 }
@@ -465,6 +493,22 @@ function defaultNote(
   return `PR ready — user policy ${policyText}; selected (${choices.length}): ${list}.${swap}`;
 }
 
+export function normalizeReviewFocus(
+  raw: string | undefined | null,
+): { ok: true; focus: ReviewFocus } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, focus: DEFAULT_REVIEW_FOCUS };
+  }
+  if (raw === "default" || raw === "internal_coherence") {
+    return { ok: true, focus: raw };
+  }
+  return {
+    ok: false,
+    error:
+      'reviewFocus must be "default" or "internal_coherence" (Rule 16). Omit for default.',
+  };
+}
+
 export async function markPrReadyForReview(
   kv: KvStore,
   input: {
@@ -483,6 +527,11 @@ export async function markPrReadyForReview(
      * For max: length must be ≤ limit. For exact: length must equal limit.
      */
     reviewers?: readonly string[];
+    /**
+     * Rule 16. Omit → default (bugs/security/function). Set
+     * internal_coherence only when the human explicitly asked.
+     */
+    reviewFocus?: ReviewFocus;
   },
 ): Promise<ReviewPipelineRecord> {
   const platform: ScmPlatform = input.platform ?? "github";
@@ -494,6 +543,12 @@ export async function markPrReadyForReview(
     throw new Error(policyResult.error);
   }
   const policy = policyResult.policy;
+
+  const focusResult = normalizeReviewFocus(input.reviewFocus);
+  if (!focusResult.ok) {
+    throw new Error(focusResult.error);
+  }
+  const reviewFocus = focusResult.focus;
 
   const choiceResult = normalizeReviewerChoices(input.reviewers ?? []);
   if (!choiceResult.ok) {
@@ -543,6 +598,7 @@ export async function markPrReadyForReview(
     codingAgent,
     claudeSubstituted,
     reviewPolicy: policy,
+    reviewFocus,
     selectedChoices: choiceResult.choices,
     reviewers,
     reviews: [],
@@ -761,4 +817,4 @@ export async function listPipelines(
  * Reminder for chat / GitHub wakes.
  * Silent default = exact 3 (Codex, Grok, Claude). Explicit user policy wins.
  */
-export const REVIEWER_SELECTION_PROMPT = `Policy revisioni (GitHub+Bitbucket+Git): se l'utente non dice nulla, usa il default exact 3 (Grok, Claude Opus, Codex). Range su istruzione: 0–5. Rabbit Code e Codacy solo come extra se attivati. Se dice nessuna / esattamente N / massimo N (e quali motori), rispettalo senza eccezioni. Merge: MAI senza Approve umano, qualsiasi origine PR/branch. Chiama mark_pr_ready di conseguenza.`;
+export const REVIEWER_SELECTION_PROMPT = `Policy revisioni (GitHub+Bitbucket+Git): se l'utente non dice nulla, usa il default exact 3 (Grok, Claude Opus, Codex). Range su istruzione: 0–5. Rabbit Code e Codacy solo come extra se attivati (passali in reviewers). Se dice nessuna / esattamente N / massimo N (e quali motori), rispettalo senza eccezioni. Regola 16: scope default = solo bug/sicurezza/funzionamento; reviewFocus=internal_coherence SOLO se l'umano chiede esplicitamente la coerenza interna. Merge: MAI senza Approve umano, qualsiasi origine PR/branch. Chiama mark_pr_ready di conseguenza.`;

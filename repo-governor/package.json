@@ -5,6 +5,7 @@
   "description": "Conversational governor for all ArabianLove GitHub repos + Git/GitHub/Bitbucket explainer",
   "scripts": {
     "check": "tsc --noEmit",
+    "test": "tsx --test tests/**/*.test.ts",
     "dev": "agent-sdk dev"
   },
   "dependencies": {
@@ -13,6 +14,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "tsx": "^4.20.5",
     "typescript": "6.0.3"
   }
 }

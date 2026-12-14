@@ -18,7 +18,7 @@ le tre piattaforme.
 Il governatore **rispetta sempre** tetto e roster scelti dall’utente
 (nessuna / exact N / max N). Non supera mai un massimo dichiarato.
 
-### Quindici regole default fisse (tutte le piattaforme)
+### Sedici regole default fisse (tutte le piattaforme)
 
 Attive su **GitHub, Bitbucket, Git locale**; modificabili di volta in volta.
 Dettaglio: `bot/instructions.md` + `get_governance_defaults`.
@@ -29,7 +29,9 @@ Dettaglio: `bot/instructions.md` + `get_governance_defaults`.
 12. Lockout anti brute-force — `record_access_attempt`  
 13. **2FA obbligatoria** — `check_2fa_compliance`  
 14. Audit accessi + allarme sospetti — `list_access_audit`  
-15. Hardening host (update + porte) — `check_host_hardening`
+15. Hardening host (update + porte) — `check_host_hardening`  
+16. Scope revisione AI default: solo bug / sicurezza / funzionamento
+    (`review-scope`; coerenza solo se chiesta)
 
 Elenco in chat su richiesta («quali regole hai») o riepilogo proattivo:
 `list_active_rules` / `get_governance_defaults` → campo `chatList`.
@@ -118,6 +120,7 @@ tutto l’account. **Memory journal disabilitato** (niente leak cross-session).
 ```bash
 npx @grok/agent-sdk validate --dir .
 npx tsc --noEmit -p .
+npm test
 npx @grok/agent-sdk tool call list_available_reviewers --dir . --input '{}'
 npx @grok/agent-sdk tool call get_reviewer_connections --dir . --input '{}'
 npx @grok/agent-sdk tool call record_governance_action --dir . --input '{"action":"smoke","summary":"ok"}'

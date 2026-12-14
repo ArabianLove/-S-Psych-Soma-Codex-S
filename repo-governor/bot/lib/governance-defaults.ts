@@ -1,5 +1,5 @@
 /**
- * Fifteen permanent default governance rules — active on EVERY governed
+ * Sixteen permanent default governance rules — active on EVERY governed
  * surface: GitHub, Bitbucket Cloud, and local Git. The user may override or
  * suspend them turn-by-turn via explicit chat; until then these always apply.
  */
@@ -42,7 +42,7 @@ export const GOVERNANCE_DEFAULT_RULES = {
     appliesToPlatforms: GOVERNANCE_PLATFORMS,
     platforms: GOVERNANCE_PLATFORMS,
     note:
-      "All fifteen rules apply on GitHub, Bitbucket, and local Git unless the user scopes or suspends them.",
+      "All sixteen rules apply on GitHub, Bitbucket, and local Git unless the user scopes or suspends them.",
   },
   branchProtection: {
     id: "rule-4-branch-protection",
@@ -173,6 +173,32 @@ export const GOVERNANCE_DEFAULT_RULES = {
     note:
       "Governor host should run automatic OS security updates and keep only necessary ports open. check_host_hardening reports gaps.",
   },
+  /**
+   * Rule 16 — Default AI review scope (all five engines + Composer swap).
+   * Bugs / security / overall functioning only. Style rewrite, architecture
+   * opinions, and over-interpretation are out of scope. Internal coherence
+   * is a separate manual review the human enables explicitly.
+   */
+  defaultReviewScope: {
+    id: "rule-16-default-review-scope",
+    number: 16,
+    absolute: true,
+    appliesToPlatforms: GOVERNANCE_PLATFORMS,
+    appliesToReviewers: [
+      "codex",
+      "grok",
+      "claude",
+      "rabbit",
+      "codacy",
+      "composer",
+    ] as const,
+    defaultFocus: "bugs_security_function" as const,
+    coherenceFocus: "internal_coherence" as const,
+    skill: "review-scope",
+    markPrReadyField: "reviewFocus",
+    note:
+      "Default AI reviews (Codex/Grok/Claude/Rabbit/Codacy) only: bugs, security, overall functioning. No style rewrites, no architectural impositions, no over-interpretation. Internal coherence is a separate manual review — only when the human explicitly enables it (reviewFocus=internal_coherence).",
+  },
 } as const;
 
 /**
@@ -290,6 +316,13 @@ export const ACTIVE_RULES_CATALOG: ReadonlyArray<{
     shortDescription:
       "Aggiornamenti automatici del sistema e porte aperte solo se necessarie.",
   },
+  {
+    number: 16,
+    id: "rule-16-default-review-scope",
+    name: "Scope revisione AI (default)",
+    shortDescription:
+      "I cinque revisori di default: solo bug, sicurezza e funzionamento. Niente stile/architettura/sovrainterpretazione. Coerenza interna = revisione separata, solo se la chiedi tu.",
+  },
 ] as const;
 
 /** Chat-ready numbered list (Italian). */
@@ -305,9 +338,10 @@ export function formatActiveRulesForChat(): string {
 
 /** Injected into channel wakes and standing agent context. */
 export const GOVERNANCE_DEFAULTS_PROMPT = [
-  "QUINDICI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano).",
+  "SEDICI REGOLE DEFAULT FISSE (GitHub + Bitbucket + Git locale; modificabili/sospendibili di volta in volta dall'umano).",
   "Se l'umano chiede «quali regole hai» / elenco regole / cosa è attivo: chiama get_governance_defaults (o list_active_rules) e mostra in chat name + descrizione breve di TUTTE le regole attive — non riassumere a memoria.",
   "Prima di applicare un'istruzione di governance (merge, sync, protection, sicurezza, policy): fai un riepilogo proattivo breve delle regole rilevanti (o l'elenco completo se chiede conferma), poi procedi.",
   "Catalogo: get_governance_defaults → field chatList / rulesCatalog.",
-  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi quindici default.",
+  "Regola 16: le revisioni AI di default (Codex/Grok/Claude/Rabbit/Codacy) restano su bug + sicurezza + funzionamento complessivo. Niente riscrittura di stile, niente visione architettonica del revisore, niente sovrainterpretazione. La coerenza interna è una revisione separata e manuale: attivala solo se l'umano lo chiede esplicitamente (reviewFocus=internal_coherence su mark_pr_ready; skill review-scope).",
+  "Se l'utente cambia o disattiva una regola in questo turno, obbedisci; altrimenti tieni questi sedici default.",
 ].join(" ");
