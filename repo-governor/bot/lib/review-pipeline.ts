@@ -163,6 +163,35 @@ const POOL: Record<ReviewerChoice, ReviewerConfig> = {
   codacy: REVIEWER_CODACY,
 };
 
+const REVIEWER_BY_ID: Record<ReviewerId, ReviewerConfig> = {
+  "reviewer-codex": REVIEWER_CODEX,
+  "reviewer-grok": REVIEWER_GROK,
+  "reviewer-claude": REVIEWER_CLAUDE,
+  "reviewer-composer": REVIEWER_COMPOSER_ALT,
+  "reviewer-rabbit": REVIEWER_RABBIT,
+  "reviewer-codacy": REVIEWER_CODACY,
+};
+
+/** Refresh stale focus/label/model strings from current reviewer configs. */
+export function refreshReviewerConfigs(
+  reviewers: readonly ReviewerConfig[],
+): ReviewerConfig[] {
+  return reviewers.map((r) => {
+    const current = REVIEWER_BY_ID[r.id];
+    if (!current) {
+      return r;
+    }
+    return {
+      ...r,
+      label: current.label,
+      modelId: current.modelId,
+      engine: current.engine,
+      focus: current.focus,
+      choice: current.choice,
+    };
+  });
+}
+
 export function listAvailableReviewers(): Array<{
   choice: ReviewerChoice;
   id: ReviewerId;
@@ -449,6 +478,7 @@ function hydratePipeline(
   return {
     ...raw,
     reviewFocus: raw.reviewFocus ?? DEFAULT_REVIEW_FOCUS,
+    reviewers: refreshReviewerConfigs(raw.reviewers ?? []),
   };
 }
 

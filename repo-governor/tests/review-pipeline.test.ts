@@ -13,6 +13,7 @@ import {
   listAvailableReviewers,
   normalizeReviewFocus,
   normalizeReviewLimit,
+  refreshReviewerConfigs,
   resolveReviewers,
 } from "../bot/lib/review-pipeline.js";
 
@@ -93,4 +94,16 @@ test("default reviewer focus strings stay within Rule 16", () => {
     assert.match(r.focus, /Rule 16/);
     assert.match(r.focus, /bugs|security|function/i);
   }
+});
+
+test("refreshReviewerConfigs replaces stale focus strings", () => {
+  const stale = [
+    {
+      ...REVIEWER_COMPOSER_ALT,
+      focus: "style, missing tests, repo conventions — used when Claude coded the PR",
+    },
+  ];
+  const refreshed = refreshReviewerConfigs(stale);
+  assert.equal(refreshed[0]?.focus, REVIEWER_COMPOSER_ALT.focus);
+  assert.match(refreshed[0]?.focus ?? "", /Rule 16/);
 });
